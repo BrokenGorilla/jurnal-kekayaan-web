@@ -50,10 +50,24 @@ function ambilEmailDanPassword(formData: FormData) {
 const POLA_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Alamat situs saat ini (dipakai untuk tautan di email konfirmasi).
+//
+// Urutan pilihan:
+// 1. NEXT_PUBLIC_SITE_URL (kalau diisi di Vercel): paling aman, tidak bisa dipalsukan.
+// 2. Kalau tidak: dari header Host milik server. Header "Origin" sengaja TIDAK
+//    dipakai lagi karena dikirim oleh pihak pengirim permintaan.
+// Catatan: Supabase tetap hanya menerima alamat yang terdaftar di
+// Authentication -> URL Configuration -> Redirect URLs.
 async function alamatSitus(): Promise<string> {
+  const tetap = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (tetap) {
+    try {
+      const u = new URL(tetap);
+      if (u.protocol === "https:" || u.hostname === "localhost") return u.origin;
+    } catch {
+      // alamat tidak valid -> abaikan, pakai cara cadangan di bawah
+    }
+  }
   const h = await headers();
-  const origin = h.get("origin");
-  if (origin) return origin;
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = h.get("x-forwarded-proto") ?? "http";
   return `${proto}://${host}`;
