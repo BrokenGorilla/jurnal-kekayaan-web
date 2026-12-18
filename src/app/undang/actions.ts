@@ -53,3 +53,24 @@ export async function batalkanKodeUndangan(
   revalidatePath("/", "layout");
   return { sukses: "Kode dibatalkan." };
 }
+
+// Mengeluarkan satu anggota. Yang berhak hanya pembuat; ditegakkan oleh
+// fungsi database keluarkan_anggota (migrasi 5), bukan oleh kode ini.
+export async function keluarkanAnggota(
+  _state: HasilAksi,
+  formData: FormData,
+): Promise<HasilAksi> {
+  const rt = ambilTeks(formData, "rt");
+  const pengguna = ambilTeks(formData, "pengguna_id");
+  if (!adalahUuid(rt) || !adalahUuid(pengguna)) return { galat: PESAN_RT };
+
+  const { supabase } = await wajibLogin();
+  const { error } = await supabase.rpc("keluarkan_anggota", {
+    p_rumah_tangga_id: rt,
+    p_user_id: pengguna,
+  });
+  if (error) return { galat: terjemahkanGalatDb(error) };
+
+  revalidatePath("/", "layout");
+  return { sukses: "Anggota sudah dikeluarkan." };
+}

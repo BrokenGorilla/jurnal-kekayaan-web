@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import {
   batalkanKodeUndangan,
   buatKodeUndangan,
+  keluarkanAnggota,
 } from "@/app/undang/actions";
 import FormAksi from "@/components/FormAksi";
 import PesanGalat from "@/components/PesanGalat";
@@ -15,6 +16,12 @@ import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
 export const metadata: Metadata = { title: "Undang anggota | Jurnal Kekayaan" };
 
 type Kode = { id: string; kode: string; kedaluwarsa_pada: string };
+type Anggota = {
+  id_pengguna: string;
+  surel: string | null;
+  peran_anggota: string;
+  waktu_gabung: string;
+};
 
 // Waktu sekarang, dipisah sebagai fungsi biasa di luar komponen.
 function sekarangIso(): string {
@@ -22,7 +29,7 @@ function sekarangIso(): string {
 }
 
 export default async function Undang({ searchParams }: PageProps<"/undang">) {
-  const { supabase, aktif, galat } = await muatKonteks(
+  const { supabase, user, aktif, galat } = await muatKonteks(
     ambilRt(await searchParams),
   );
 
@@ -61,10 +68,8 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
   }
 
   const [anggotaHasil, kodeHasil] = await Promise.all([
-    supabase
-      .from("anggota_rumah_tangga")
-      .select("user_id", { count: "exact", head: true })
-      .eq("rumah_tangga_id", aktif.id),
+    // Daftar anggota + email, hanya untuk pembuat (fungsi database menolak yang lain).
+    supabase.rpc("daftar_anggota", { p_rumah_tangga_id: aktif.id }),
     supabase
       .from("kode_undangan")
       .select("id, kode, kedaluwarsa_pada")
@@ -74,7 +79,8 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
       .order("dibuat_pada", { ascending: false }),
   ]);
 
-  const jumlahAnggota = anggotaHasil.count ?? 1;
+  const daftarAnggota = (anggotaHasil.data ?? []) as Anggota[];
+  const jumlahAnggota = anggotaHasil.error ? 1 : daftarAnggota.length;
   const penuh = jumlahAnggota >= MAKS_ANGGOTA;
   const kode = (kodeHasil.data ?? []) as Kode[];
 
@@ -108,6 +114,43 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
             hidden={{ rt: aktif.id }}
           />
         )}
+      </div>
+
+      <div className="space-y-3">
+        <h2 className="text-lg font-semibold">Anggota rumah tangga</h2>
+        {anggotaHasil.error && (
+          <PesanGalat>Daftar anggota gagal dimuat. Coba muat ulang halaman.</PesanGalat>
+        )}
+        {daftarAnggota.map((a) => (
+          <div key={a.id_pengguna} className={kelasKartu + " space-y-3"}>
+            <div>
+              <p className="break-all font-medium">{a.surel ?? "(tanpa email)"}</p>
+              <p className="text-xs text-slate-500">
+                {a.peran_anggota === "pembuat" ? "Pembuat" : "Anggota"} · bergabung{" "}
+                {formatTanggalJam(a.waktu_gabung)} WIB
+              </p>
+            </div>
+            {a.id_pengguna !== user.id && (
+              <details className="rounded-xl border border-red-200 p-3">
+                <summary className="cursor-pointer text-sm font-semibold text-red-700">
+                  Keluarkan dari rumah tangga
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <p className="text-sm text-slate-600">
+                    Orang ini langsung tidak bisa melihat atau mengubah data
+                    rumah tangga “{aktif.nama}”. Yakin?
+                  </p>
+                  <FormAksi
+                    action={keluarkanAnggota}
+                    tombol="Ya, keluarkan"
+                    varian="bahaya"
+                    hidden={{ rt: aktif.id, pengguna_id: a.id_pengguna }}
+                  />
+                </div>
+              </details>
+            )}
+          </div>
+        ))}
       </div>
 
       <div className="space-y-3">
