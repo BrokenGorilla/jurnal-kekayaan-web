@@ -18,19 +18,22 @@ Ada tiga bagian. Lakukan **A (otomatis)** dulu; **B (manual)** dan **C
 
 ## A. Uji otomatis (SQL)
 
-Syarat: migrasi 1, 2, 3 sudah dijalankan (lihat `supabase/README.md`).
+Syarat: migrasi 1 sampai 5 sudah dijalankan (lihat `supabase/README.md`).
 
 1. Supabase → **SQL Editor** → **New query**.
 2. Tempel seluruh isi `supabase/tests/uji_privasi.sql` → **Run**.
 3. Hasilnya muncul sebagai **pesan error** (ini disengaja, supaya semua data
    uji dibatalkan dan database Anda tetap bersih). Baca baris pertamanya:
 
-   - `SEMUA 70 UJI LULUS` → **lulus**.
-   - `ADA n DARI 70 UJI GAGAL` → ada yang bermasalah. Cari baris yang
+   - `SEMUA 107 UJI LULUS` → **lulus**.
+   - `ADA n DARI 107 UJI GAGAL` → ada yang bermasalah. Cari baris yang
      diawali `[GAGAL]`; kirimkan kepada saya.
 
-Skrip ini membuat 6 pengguna palsu lalu "menyamar" sebagai tiap pengguna.
-Setelah selesai semuanya dibatalkan; tidak ada pengguna palsu tersisa.
+Skrip ini membuat 6 pengguna palsu (baris sementara di `auth.users`) lalu
+"menyamar" sebagai tiap pengguna. Setelah selesai semuanya dibatalkan; tidak
+ada pengguna palsu tersisa. **Jalankan hanya di project Anda sendiri**, dan
+sebaiknya bukan saat ada orang lain sedang mendaftar (tabel pengguna
+disentuh sebentar sebelum dibatalkan).
 
 Isi uji, ringkas:
 
@@ -44,6 +47,15 @@ Isi uji, ringkas:
 - Pengunjung tanpa login (`anon`) ditolak membaca tabel dan menjalankan fungsi.
 - Satu pengguna bisa berada di dua rumah tangga, tetapi tetap tidak melihat
   rumah tangga ketiga.
+- (Migrasi 4-5) Batas: 50 kantong, 5 rumah tangga sebagai pembuat, 5 kode
+  aktif; orang luar tidak bisa mengetahui jumlah kantong rumah tangga lain.
+- (Migrasi 4) Akun anonim ditolak; nama dengan karakter tak terlihat ditolak.
+- (Migrasi 4) Percobaan kode salah ke-11 dalam 15 menit ditolak, bahkan untuk
+  kode yang benar, dan tidak mengganggu pengguna lain; tabel catatan
+  percobaan tidak bisa dibaca pengguna maupun pengunjung.
+- (Migrasi 5) Hanya pembuat yang bisa melihat daftar anggota dan mengeluarkan
+  anggota; anggota yang dikeluarkan langsung kehilangan semua akses; kalau
+  pembuat dihapus, anggota tertua diangkat jadi pembuat.
 
 > Catatan kejujuran: saya menjalankan skrip ini di Postgres 16 yang saya
 > pasang sendiri dengan tiruan `auth` Supabase (bukan di project Supabase
@@ -125,6 +137,25 @@ Kalau ingin mencobanya sendiri di aplikasi, Anda butuh **5 akun**
 4. A kembali ke **Undang anggota**: tombol buat kode diganti pesan
    "Rumah tangga sudah penuh".
 
+### B4. Mengeluarkan anggota dan batas percobaan kode (migrasi 4-5)
+
+1. Akun A (pembuat) buka **Undang anggota**: ada bagian **Anggota rumah
+   tangga** berisi email semua anggota. Anggota biasa (B) yang membuka
+   halaman itu hanya melihat pesan "Hanya pembuat…".
+2. A: buka "Keluarkan dari rumah tangga" di kartu B → **Ya, keluarkan**.
+   B hilang dari daftar. **Benar:** B muat ulang aplikasi → tidak lagi melihat
+   rumah tangga itu (atau diarahkan ke halaman Mulai bila tak punya yang lain).
+   Kode lama yang pernah dipakai B tetap tidak bisa dipakai lagi.
+3. Di kartu A sendiri tidak ada tombol keluarkan.
+4. Di **Gabung dengan kode**, ketik kode ngawur 11 kali berturut-turut.
+   **Benar:** setelah 10 kali pesannya berubah menjadi "Terlalu banyak kode
+   yang salah. Tunggu sekitar 15 menit". Selama diblokir, kode yang benar pun
+   ditolak untuk akun itu saja (akun lain tidak terpengaruh). Jangan lakukan
+   ini dengan akun yang sedang Anda perlukan.
+5. Cek di dashboard: *Authentication → Sign In / Providers* →
+   **Allow anonymous sign-ins** harus **mati**. (Kalau menyala, fungsi di
+   database tetap menolak akun anonim, tetapi lebih baik dimatikan.)
+
 ---
 
 ## C. Uji pengunjung tanpa login
@@ -156,9 +187,11 @@ Kalau ingin mencobanya sendiri di aplikasi, Anda butuh **5 akun**
 
 | Pemeriksaan | Lulus bila |
 | --- | --- |
-| A. Uji otomatis | `SEMUA 70 UJI LULUS` |
+| A. Uji otomatis | `SEMUA 107 UJI LULUS` |
 | B1 langkah 7-10 | Tidak pernah terlihat data rumah tangga lain |
 | B2 langkah 5 | "Kode ini sudah dipakai" |
 | B2 langkah 7 | "Kode ini sudah kedaluwarsa" |
 | B3 / A | "Rumah tangga ini sudah penuh" |
+| B4 langkah 2 | Anggota yang dikeluarkan tidak melihat rumah tangga itu lagi |
+| B4 langkah 4 | Setelah 10 kode salah: "Terlalu banyak kode yang salah" |
 | C | Tanpa login: diarahkan ke Masuk; API menolak membaca |
