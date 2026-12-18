@@ -2,8 +2,11 @@
 
 Dasbor budget keluarga per kantong (**demo, memakai data karangan**).
 
-Status: **Tahap 1** — kerangka aplikasi, daftar/masuk dengan email + kata sandi
-(Supabase Auth), halaman utama placeholder, dan tombol keluar.
+Status: **Tahap 2** — rumah tangga (buat baru atau gabung dengan kode
+undangan), kantong anggaran beserta limitnya, dan database Supabase yang
+dijaga RLS. Sebelumnya (Tahap 1): kerangka aplikasi, daftar/masuk dengan
+email + kata sandi, dan tombol keluar. Transaksi dan dashboard menyusul di
+Tahap 3.
 
 Teknologi: Next.js (App Router, TypeScript), Tailwind CSS, Supabase, dan
 di-deploy ke Vercel. Tampilan mobile-first, bahasa Indonesia, mata uang Rupiah.
@@ -72,7 +75,24 @@ Perintah lain yang berguna:
    - **Dimatikan**: pengguna langsung masuk setelah daftar. Paling mudah
      untuk demo.
 
-Di Tahap 1 **belum ada tabel** yang perlu dibuat.
+6. **Buat tabel dan aturan keamanannya (baru di Tahap 2).** Buka
+   *SQL Editor → New query*, tempel isi tiap file berikut, klik **Run**,
+   **berurutan**:
+
+   1. `supabase/migrations/20261218000001_tabel_rumah_tangga.sql`
+   2. `supabase/migrations/20261218000002_keamanan_rls.sql`
+   3. `supabase/migrations/20261218000003_fungsi_rpc.sql`
+
+   Hasil yang benar tiap kali: `Success. No rows returned`. Penjelasan
+   lengkap tiap file, cara memeriksa hasilnya, dan cara mengulang dari nol
+   ada di [`supabase/README.md`](supabase/README.md).
+7. **Jalankan uji privasi** sebelum dipakai: ikuti
+   [`docs/UJI_PRIVASI.md`](docs/UJI_PRIVASI.md) (bagian A cukup tempel
+   satu file SQL dan butuh sekitar 2 menit).
+
+Tidak ada kunci baru yang dibutuhkan di Tahap 2. Aplikasi tetap hanya
+memakai kunci **anon/publishable**; kunci `service_role` tidak dipakai di
+mana pun.
 
 ---
 
@@ -102,22 +122,47 @@ nilainya terpakai.
 ```
 src/
 ├── proxy.ts                  "Satpam" di pintu depan: jalan sebelum tiap halaman dibuka
-├── lib/supabase/
-│   ├── env.ts                Membaca URL & kunci Supabase (pesan error jelas bila kosong)
-│   ├── server.ts             Menyambung ke Supabase dari sisi server
-│   └── proxy.ts              Isi "satpam": segarkan login, arahkan tamu ke /masuk
+├── lib/
+│   ├── supabase/
+│   │   ├── env.ts            Membaca URL & kunci Supabase (pesan error jelas bila kosong)
+│   │   ├── server.ts         Menyambung ke Supabase dari sisi server
+│   │   └── proxy.ts          Isi "satpam": segarkan login, arahkan tamu ke /masuk
+│   ├── konstanta.ts          Angka aturan: maks 4 anggota, panjang nama, batas limit
+│   ├── format.ts             Tulis/baca Rupiah ("Rp1.500.000"), format kode & tanggal
+│   ├── aksi.ts               Tipe hasil formulir + penerjemah galat database ke bahasa Indonesia
+│   └── rumah-tangga.ts       Cek login + memuat daftar rumah tangga pengguna
 ├── app/
 │   ├── layout.tsx            Kerangka semua halaman (header + lebar ala ponsel)
 │   ├── globals.css           Warna dan gaya dasar
-│   ├── page.tsx              Halaman utama (placeholder) + tombol Keluar
+│   ├── page.tsx              BERANDA: daftar kantong + limit, pemilih rumah tangga
 │   ├── masuk/page.tsx        Halaman Masuk
 │   ├── daftar/page.tsx       Halaman Daftar
+│   ├── mulai/
+│   │   ├── page.tsx          Pilihan: buat rumah tangga baru / gabung dengan kode
+│   │   └── actions.ts        Logika buat & gabung (memanggil fungsi database)
+│   ├── kantong/
+│   │   ├── page.tsx          Kelola kantong: tambah, ubah, hapus, contoh kantong
+│   │   └── actions.ts        Logika kantong (jalan di server)
+│   ├── undang/
+│   │   ├── page.tsx          Kode undangan (khusus pembuat rumah tangga)
+│   │   └── actions.ts        Buat & batalkan kode
 │   └── auth/
 │       ├── actions.ts        Logika daftar, masuk, keluar (jalan di server)
 │       └── callback/route.ts Menerima klik tautan konfirmasi dari email
 └── components/
     ├── Header.tsx            Header + label "Mode demo: pakai data karangan"
-    └── AuthForm.tsx          Formulir yang dipakai halaman Masuk dan Daftar
+    ├── AuthForm.tsx          Formulir Masuk dan Daftar
+    ├── FormAksi.tsx          Formulir serbaguna Tahap 2 (pesan galat/sukses, "Memproses...")
+    ├── PesanGalat.tsx        Kotak merah untuk galat satu halaman
+    └── gaya.ts               Kelas Tailwind yang dipakai bersama
+
+supabase/
+├── README.md                 Urutan menjalankan SQL + penjelasan + cara memeriksa
+├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1, 2, 3)
+└── tests/uji_privasi.sql     Uji otomatis: 70 pemeriksaan privasi & kode undangan
+
+docs/
+└── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + dua akun)
 ```
 
 File konfigurasi di luar `src/`:
@@ -140,49 +185,50 @@ File konfigurasi di luar `src/`:
 - **Mode terang saja** untuk sementara, agar tampilan sederhana.
 - Alamat halaman berbahasa Indonesia: `/masuk` dan `/daftar`.
 
+### Keputusan teknis Tahap 2
+
+- **Dua gembok di database**: `GRANT` (izin tabel, hanya untuk `authenticated`,
+  `anon` tidak dapat apa pun) **dan** RLS (izin per baris). Detail di
+  `supabase/README.md`.
+- **Tindakan sensitif lewat fungsi database (RPC)**, bukan tabel langsung:
+  buat rumah tangga, buat kode undangan, gabung dengan kode, kantong contoh.
+  Pengguna tidak bisa membaca tabel kode undangan sama sekali; yang bisa
+  dilihat pembuat hanyalah kode rumah tangganya sendiri.
+- **Kode undangan**: 16 karakter acak (0-9/A-F, ±1,8×10^19 kemungkinan),
+  sekali pakai, 7 hari. Disimpan apa adanya, jadi pembuat bisa melihat lagi
+  kode yang belum terpakai (kompromi: lebih praktis, tetapi bocor bila
+  database bocor; kode berumur pendek dan sekali pakai).
+- **Rumah tangga yang sedang dibuka** ditentukan oleh `?rt=...` di alamat,
+  bukan cookie. Nilai ngawur atau milik orang lain diabaikan (kembali ke
+  rumah tangga pertama pengguna).
+- **Limit harian/mingguan** adalah kolom hitungan otomatis di database
+  (bulanan ÷ 30; bulanan × 7 ÷ 30), dibulatkan ke Rupiah terdekat. Jadi tidak
+  mungkin tidak sinkron dengan limit bulanan. Hanya untuk kantong "variabel".
+- **Uang = bilangan bulat Rupiah** (`bigint`), tanpa sen.
+- **Semua anggota** (bukan hanya pembuat) boleh menambah/mengubah/menghapus
+  kantong; hanya **pembuat** yang boleh membuat/membatalkan kode undangan.
+- **Tombol "Pakai contoh kantong"** hanya bisa dipakai selama rumah tangga
+  belum punya kantong (mencegah dobel saat terpencet dua kali).
+- **Belum ada** (tidak diminta di Tahap 2): keluar dari rumah tangga,
+  mengeluarkan anggota, menghapus/mengganti nama rumah tangga, dan pembatasan
+  jumlah percobaan memasukkan kode.
+
 ---
 
 ## 6. Catatan untuk tahap berikutnya (database)
 
 Project Supabase ini **mengaktifkan RLS otomatis** pada tabel baru, tetapi
-**tidak memberi akses API otomatis**. Artinya, setiap tabel yang dibuat lewat
+**tidak memberi akses API otomatis**. Artinya setiap tabel yang dibuat lewat
 SQL harus punya **dua hal** sekaligus:
 
-1. **`GRANT` eksplisit** — izin tingkat dasar agar API boleh menyentuh tabel.
+1. **`GRANT` eksplisit** — izin tingkat dasar agar API boleh menyentuh tabel
+   (hanya untuk `authenticated`).
 2. **Policy RLS yang jelas** — aturan baris mana yang boleh dilihat/diubah.
 
 Tanpa `GRANT`, API menolak akses walau policy sudah benar. Tanpa policy, tabel
-yang RLS-nya aktif terlihat kosong. Contoh bentuk yang akan kita pakai
-(**hanya contoh, belum dijalankan; tabel sungguhan dibuat di Tahap 2**):
-
-```sql
-create table public.contoh_kantong (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid()
-    references auth.users (id) on delete cascade,
-  nama text not null
-);
-
-alter table public.contoh_kantong enable row level security; -- aman diulang
-
--- Izin dasar: hanya pengguna yang sudah login (bukan "anon").
-grant select, insert, update, delete on public.contoh_kantong to authenticated;
-
--- Aturan baris: pengguna hanya boleh menyentuh baris miliknya sendiri.
-create policy "kantong: pemilik boleh lihat"
-  on public.contoh_kantong for select to authenticated
-  using ((select auth.uid()) = user_id);
-
-create policy "kantong: pemilik boleh tambah"
-  on public.contoh_kantong for insert to authenticated
-  with check ((select auth.uid()) = user_id);
-
-create policy "kantong: pemilik boleh ubah"
-  on public.contoh_kantong for update to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-
-create policy "kantong: pemilik boleh hapus"
-  on public.contoh_kantong for delete to authenticated
-  using ((select auth.uid()) = user_id);
-```
+yang RLS-nya aktif terlihat kosong. Di Tahap 2 pola ini sudah diterapkan
+untuk 4 tabel; **contoh nyatanya ada di
+`supabase/migrations/20261218000002_keamanan_rls.sql`** (jauh lebih lengkap
+daripada contoh sederhana di Tahap 1). Tabel baru di Tahap 3 (transaksi)
+sebaiknya meniru polanya: kolom `rumah_tangga_id`, lalu policy
+`private.adalah_anggota(rumah_tangga_id)`.
