@@ -1,0 +1,171 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import {
+  hapusKantong,
+  pakaiContohKantong,
+  tambahKantong,
+  ubahKantong,
+} from "@/app/kantong/actions";
+import FormAksi, { type FieldForm } from "@/components/FormAksi";
+import PesanGalat from "@/components/PesanGalat";
+import { kelasKartu } from "@/components/gaya";
+import { formatRupiah } from "@/lib/format";
+import { MAKS_NAMA } from "@/lib/konstanta";
+import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
+
+export const metadata: Metadata = { title: "Kelola kantong | Jurnal Kekayaan" };
+
+type Kantong = {
+  id: string;
+  nama: string;
+  limit_bulanan: number;
+  variabel: boolean;
+};
+
+// Isian formulir kantong (sama untuk tambah dan ubah).
+function isianKantong(k?: Kantong): FieldForm[] {
+  return [
+    {
+      name: "nama",
+      label: "Nama kantong",
+      placeholder: "Contoh: Pendidikan anak",
+      maxLength: MAKS_NAMA,
+      defaultValue: k?.nama,
+    },
+    {
+      name: "limit_bulanan",
+      label: "Limit bulanan (Rupiah)",
+      tipe: "angka",
+      placeholder: "Contoh: 500000",
+      petunjuk: "Angka bulat saja, tanpa koma.",
+      maxLength: 16,
+      defaultValue: k ? String(k.limit_bulanan) : undefined,
+    },
+    {
+      name: "variabel",
+      label: "Kantong variabel",
+      tipe: "centang",
+      petunjuk:
+        "Untuk pengeluaran yang naik-turun tiap hari (makan, transportasi, hiburan). Limit harian dan mingguan dihitung otomatis dari limit bulanan.",
+      defaultChecked: k?.variabel ?? false,
+    },
+  ];
+}
+
+export default async function KelolaKantong({
+  searchParams,
+}: PageProps<"/kantong">) {
+  const { supabase, aktif, galat } = await muatKonteks(
+    ambilRt(await searchParams),
+  );
+
+  if (galat) {
+    return (
+      <section className="space-y-4">
+        <h1 className="text-2xl font-bold">Kelola kantong</h1>
+        <PesanGalat>{galat}</PesanGalat>
+      </section>
+    );
+  }
+  if (!aktif) redirect("/mulai");
+
+  const { data, error } = await supabase
+    .from("kantong")
+    .select("id, nama, limit_bulanan, variabel")
+    .eq("rumah_tangga_id", aktif.id)
+    .order("urutan", { ascending: true })
+    .order("dibuat_pada", { ascending: true });
+  const kantong = (data ?? []) as Kantong[];
+
+  return (
+    <section className="space-y-6">
+      <div>
+        <Link
+          href={`/?rt=${aktif.id}`}
+          className="text-sm font-semibold text-emerald-700 underline"
+        >
+          ← Kembali ke Beranda
+        </Link>
+        <h1 className="mt-3 text-2xl font-bold">Kelola kantong</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Rumah tangga: <span className="font-medium">{aktif.nama}</span>
+        </p>
+      </div>
+
+      {error && (
+        <PesanGalat>Daftar kantong gagal dimuat. Coba muat ulang halaman.</PesanGalat>
+      )}
+
+      {!error && kantong.length === 0 && (
+        <div className={kelasKartu + " space-y-3"}>
+          <p className="text-sm text-slate-600">
+            Belum ada kantong. Pakai 9 kantong contoh (gaji UMP Jakarta
+            Rp5.730.000), atau tambah sendiri di bawah.
+          </p>
+          <FormAksi
+            action={pakaiContohKantong}
+            tombol="Pakai contoh kantong"
+            hidden={{ rt: aktif.id }}
+          />
+        </div>
+      )}
+
+      <div className={kelasKartu}>
+        <h2 className="mb-3 text-lg font-semibold">Tambah kantong</h2>
+        <FormAksi
+          action={tambahKantong}
+          tombol="Tambah kantong"
+          hidden={{ rt: aktif.id }}
+          fields={isianKantong()}
+        />
+      </div>
+
+      {kantong.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="text-lg font-semibold">Kantong Anda</h2>
+          <p className="text-sm text-slate-600">
+            Ketuk sebuah kantong untuk mengubah atau menghapusnya.
+          </p>
+          {kantong.map((k) => (
+            <details key={k.id} className={kelasKartu}>
+              <summary className="flex cursor-pointer items-center justify-between gap-3">
+                <span className="font-semibold">{k.nama}</span>
+                <span className="shrink-0 text-sm text-slate-600">
+                  {formatRupiah(k.limit_bulanan)} · <u>Ubah</u>
+                </span>
+              </summary>
+
+              <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+                <FormAksi
+                  action={ubahKantong}
+                  tombol="Simpan perubahan"
+                  hidden={{ rt: aktif.id, kantong_id: k.id }}
+                  fields={isianKantong(k)}
+                />
+
+                <details className="rounded-xl border border-red-200 p-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-red-700">
+                    Hapus kantong ini
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <p className="text-sm text-slate-600">
+                      Kantong “{k.nama}” akan dihapus dan tidak bisa
+                      dikembalikan. Yakin?
+                    </p>
+                    <FormAksi
+                      action={hapusKantong}
+                      tombol="Ya, hapus kantong ini"
+                      varian="bahaya"
+                      hidden={{ rt: aktif.id, kantong_id: k.id }}
+                    />
+                  </div>
+                </details>
+              </div>
+            </details>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

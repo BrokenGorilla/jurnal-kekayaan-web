@@ -1,0 +1,133 @@
+"use client";
+
+// Formulir serbaguna untuk semua aksi di Tahap 2 (buat rumah tangga, gabung,
+// tambah/ubah/hapus kantong, buat kode undangan, dst).
+// "use client" = berjalan di browser agar bisa menampilkan pesan galat dan
+// status "Memproses..." tanpa memuat ulang halaman.
+//
+// Halaman server memberi tahu bentuk isiannya lewat `fields` (data biasa),
+// dan komponen ini yang menggambarnya.
+
+import { useActionState, useId } from "react";
+import type { HasilAksi } from "@/lib/aksi";
+import { kelasInput, kelasTombol } from "@/components/gaya";
+
+export type FieldForm = {
+  name: string;
+  label: string;
+  // "teks" = huruf bebas, "angka" = papan ketik angka, "centang" = kotak centang.
+  tipe?: "teks" | "angka" | "centang";
+  placeholder?: string;
+  petunjuk?: string;
+  maxLength?: number;
+  defaultValue?: string;
+  defaultChecked?: boolean;
+  autoCapitalize?: "none" | "characters";
+};
+
+type Props = {
+  action: (state: HasilAksi, formData: FormData) => Promise<HasilAksi>;
+  tombol: string;
+  varian?: keyof typeof kelasTombol;
+  // Isian tersembunyi (mis. id rumah tangga), dikirim bersama formulir.
+  hidden?: Record<string, string>;
+  fields?: FieldForm[];
+};
+
+export default function FormAksi({
+  action,
+  tombol,
+  varian = "utama",
+  hidden,
+  fields = [],
+}: Props) {
+  const [state, formAction, pending] = useActionState<HasilAksi, FormData>(
+    action,
+    {},
+  );
+  const idDasar = useId();
+
+  return (
+    <form action={formAction} className="space-y-3">
+      {Object.entries(hidden ?? {}).map(([nama, nilai]) => (
+        <input key={nama} type="hidden" name={nama} value={nilai} />
+      ))}
+
+      {fields.map((f) => {
+        const id = `${idDasar}-${f.name}`;
+
+        if (f.tipe === "centang") {
+          // Jika ada ketikan tersimpan dari percobaan sebelumnya, pakai itu.
+          const tercentang = state.nilai
+            ? state.nilai[f.name] === "on"
+            : (f.defaultChecked ?? false);
+          return (
+            <label key={f.name} htmlFor={id} className="flex gap-3 text-sm">
+              <input
+                id={id}
+                name={f.name}
+                type="checkbox"
+                defaultChecked={tercentang}
+                className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-600"
+              />
+              <span>
+                <span className="font-medium">{f.label}</span>
+                {f.petunjuk && (
+                  <span className="block text-xs text-slate-500">
+                    {f.petunjuk}
+                  </span>
+                )}
+              </span>
+            </label>
+          );
+        }
+
+        return (
+          <div key={f.name}>
+            <label htmlFor={id} className="mb-1 block text-sm font-medium">
+              {f.label}
+            </label>
+            <input
+              id={id}
+              name={f.name}
+              type="text"
+              inputMode={f.tipe === "angka" ? "numeric" : undefined}
+              autoComplete="off"
+              autoCapitalize={f.autoCapitalize}
+              spellCheck={false}
+              maxLength={f.maxLength}
+              placeholder={f.placeholder}
+              required
+              defaultValue={state.nilai?.[f.name] ?? f.defaultValue}
+              className={kelasInput}
+            />
+            {f.petunjuk && (
+              <p className="mt-1 text-xs text-slate-500">{f.petunjuk}</p>
+            )}
+          </div>
+        );
+      })}
+
+      {state.galat && (
+        <p
+          role="alert"
+          className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {state.galat}
+        </p>
+      )}
+      {state.sukses && (
+        <p
+          role="status"
+          className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        >
+          {state.sukses}
+        </p>
+      )}
+
+      <button type="submit" disabled={pending} className={kelasTombol[varian]}>
+        {pending ? "Memproses..." : tombol}
+      </button>
+    </form>
+  );
+}
