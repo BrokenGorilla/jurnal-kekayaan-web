@@ -14,7 +14,6 @@ export const MAKS_LIMIT = 1_000_000_000_000;
 
 // Batas jumlah (dijaga database, migrasi 4; angka di sini hanya untuk pesan).
 export const MAKS_KANTONG = 50;
-export const MAKS_RUMAH_TANGGA_PEMBUAT = 5;
 export const MAKS_KODE_AKTIF = 5;
 
 // Karakter "tak terlihat" yang ditolak di nama: karakter kontrol, penyusun

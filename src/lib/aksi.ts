@@ -56,8 +56,8 @@ export function terjemahkanGalatDb(error: {
       return "Akun tamu (anonim) tidak boleh memakai fitur ini. Silakan daftar dengan email.";
     case "terlalu_banyak_percobaan":
       return "Terlalu banyak kode yang salah. Tunggu sekitar 15 menit, lalu coba lagi.";
-    case "batas_rumah_tangga":
-      return "Anda sudah membuat 5 rumah tangga. Itulah batas maksimal.";
+    case "sudah_punya_rumah_tangga":
+      return "Anda sudah menjadi anggota sebuah rumah tangga. Satu akun hanya boleh berada di satu rumah tangga. Kalau ingin pindah, minta pembuat rumah tangga lama mengeluarkan Anda dulu.";
     case "terlalu_banyak_kode":
       return "Sudah ada 5 kode yang aktif. Batalkan satu kode atau tunggu sampai terpakai/kedaluwarsa.";
     case "batas_kantong":
@@ -68,6 +68,11 @@ export function terjemahkanGalatDb(error: {
       return "Anggota tidak ditemukan. Mungkin sudah dikeluarkan; muat ulang halaman.";
     case "sudah_ada_kantong":
       return "Rumah tangga ini sudah punya kantong. Contoh hanya bisa dipakai saat belum ada kantong.";
+  }
+  // Gembok terakhir di database (migrasi 6): kalau entah bagaimana ada dua
+  // keanggotaan untuk satu akun, galatnya menyebut nama aturan ini.
+  if (error.message?.includes("anggota_satu_rumah_tangga")) {
+    return terjemahkanGalatDb({ message: "sudah_punya_rumah_tangga" });
   }
   switch (error.code) {
     case "23505": // nama kembar

@@ -18,19 +18,25 @@ berikutnya memakai hasil file sebelumnya.
 | 3 | `migrations/20261218000003_fungsi_rpc.sql` | Fungsi aman: buat rumah tangga, kode undangan, gabung, contoh kantong |
 | 4 | `migrations/20261218000004_batas_dan_perkuatan.sql` | Batas jumlah, anti tebak-kode, tolak akun anonim, nama aman, `gabung_dengan_kode` versi baru |
 | 5 | `migrations/20261218000005_kelola_anggota.sql` | Lihat daftar anggota, keluarkan anggota, pembuat baru otomatis |
-| (cek) | `tests/uji_privasi.sql` | Uji otomatis 107 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
+| 6 | `migrations/20261218000006_satu_rumah_tangga.sql` | Satu pengguna hanya boleh di satu rumah tangga (memeriksa data lama dulu; **gagal dengan pesan jelas** kalau ada yang dobel) |
+| (cek) | `tests/uji_privasi.sql` | Uji otomatis 117 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
 
-> **Sudah pernah menjalankan migrasi 1-3?** Cukup jalankan migrasi **4** lalu
-> **5** (dan boleh menjalankan ulang 1 dan 2; aman). **Jalankan migrasi 4
-> SEBELUM memakai versi aplikasi terbaru**, karena aplikasi sekarang
-> membaca bentuk jawaban baru dari `gabung_dengan_kode`. Migrasi 4 menghapus
-> fungsi `gabung_dengan_kode` lama lalu membuat yang baru (jawabannya berupa
-> status, bukan error), jadi selama beberapa detik fungsi itu tidak ada.
+> **Sudah menjalankan migrasi 1-5?** Cukup jalankan migrasi **6**, sebelum
+> memakai aplikasi Tahap 3. Kalau migrasi 6 berhenti dengan pesan
+> "MIGRASI 6 DIBATALKAN", ada akun yang masih di lebih dari satu rumah tangga;
+> ikuti bagian "Jika migrasi 6 gagal" di `docs/UJI_PRIVASI.md`.
+>
+> **Baru sampai migrasi 1-3?** Jalankan migrasi **4**, **5**, lalu **6** (boleh
+> juga mengulang 1 dan 2; aman). **Jalankan semuanya SEBELUM memakai versi
+> aplikasi terbaru**, karena aplikasi membaca bentuk jawaban baru dari
+> `gabung_dengan_kode`. Migrasi 4 menghapus fungsi `gabung_dengan_kode` lama
+> lalu membuat yang baru (jawabannya berupa status, bukan error), jadi selama
+> beberapa detik fungsi itu tidak ada.
 
 Semua file **aman dijalankan ulang** (tidak merusak data yang sudah ada),
-asalkan diulang **berurutan 1 sampai 5**. Jangan menjalankan file 3
-sendirian setelah migrasi 4: ia mengembalikan fungsi ke versi lama sampai
-migrasi 4 dan 5 dijalankan lagi.
+asalkan diulang **berurutan**. Jangan menjalankan file 3 atau 4 sendirian
+setelah migrasi 6: ia mengembalikan fungsi ke versi lama sampai migrasi 4, 5,
+dan 6 dijalankan lagi.
 
 ### Cara menjalankan satu file
 
@@ -64,7 +70,8 @@ rumah_tangga ──< anggota_rumah_tangga >── (pengguna: auth.users)
 
 - **`rumah_tangga`**: satu baris per rumah tangga.
 - **`anggota_rumah_tangga`**: siapa ada di rumah tangga mana, dan perannya
-  (`pembuat` atau `anggota`). Satu pengguna boleh punya banyak baris.
+  (`pembuat` atau `anggota`). Sejak migrasi 6, satu pengguna hanya boleh punya
+  **satu** baris (dijaga indeks unik pada `user_id`).
 - **`kode_undangan`**: kode 16 karakter (0-9, A-F), `kedaluwarsa_pada`
   otomatis 7 hari setelah dibuat, `dipakai_pada` terisi saat dipakai.
 - **`kantong`**: nama, `limit_bulanan` (Rupiah, bilangan bulat), `variabel`.
@@ -100,7 +107,6 @@ fungsi di migrasi 3, yang memeriksa semuanya di dalam database):
 
 | Hal | Batas | Kata kunci galat |
 | --- | --- | --- |
-| Rumah tangga yang dibuat satu pengguna (sebagai pembuat) | 5 | `batas_rumah_tangga` |
 | Kode undangan aktif (belum dipakai, belum kedaluwarsa) per rumah tangga | 5 | `terlalu_banyak_kode` |
 | Kantong per rumah tangga | 50 | `batas_kantong` |
 | Kode salah per pengguna | 10 dalam 15 menit; setelahnya ditolak sementara, **bahkan untuk kode yang benar** | `terlalu_banyak_percobaan` |
@@ -119,9 +125,10 @@ otomatis diangkat jadi pembuat (agar rumah tangga tidak "yatim").
 
 Urutan pemeriksaan saat memakai kode (`gabung_dengan_kode`):
 terlalu banyak percobaan salah → kode tidak ada/bentuk salah → **sudah
-dipakai** → **kedaluwarsa** → sudah jadi anggota → **rumah tangga penuh
-(maks 4)** → baru boleh masuk. Kode yang ditolak karena "sudah anggota" atau
-"penuh" **tidak hangus**. Fungsi ini menjawab dengan satu baris berisi
+dipakai** → **kedaluwarsa** → sudah anggota rumah tangga ini (`sudah_anggota`)
+→ sudah anggota rumah tangga LAIN (`sudah_punya_rumah_tangga`, migrasi 6) →
+**rumah tangga penuh (maks 4)** → baru boleh masuk. Kode yang ditolak karena
+"sudah anggota", "sudah punya rumah tangga" atau "penuh" **tidak hangus**. Fungsi ini menjawab dengan satu baris berisi
 `hasil` (`ok` atau alasan penolakan) dan `id_rumah_tangga`.
 
 Kunci `service_role` **tidak dipakai di mana pun**.
@@ -199,11 +206,11 @@ drop function if exists public.keluarkan_anggota(uuid, uuid);
 drop schema if exists private cascade;
 ```
 
-Lalu jalankan lagi migrasi 1 sampai 5 berurutan.
+Lalu jalankan lagi migrasi 1 sampai 6 berurutan.
 
 ## 6. Kalau aplikasi bilang "Database belum siap"
 
-- Pastikan migrasi 1 sampai 5 sudah dijalankan **berurutan** tanpa error.
+- Pastikan migrasi 1 sampai 6 sudah dijalankan **berurutan** tanpa error.
 - Kalau fungsi/tabel baru dibuat tetapi API belum mengenalinya (pesan
   seperti *"could not find the function ... in the schema cache"*), jalankan
   ini untuk memuat ulang daftar API (saya tidak sepenuhnya yakin ini

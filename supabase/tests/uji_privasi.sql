@@ -1,11 +1,11 @@
 -- =====================================================================
--- UJI PRIVASI OTOMATIS (jalankan SETELAH ketiga migrasi)
+-- UJI PRIVASI OTOMATIS (jalankan SETELAH migrasi 1 sampai 6)
 -- =====================================================================
 -- Cara memakai: SQL Editor -> New query -> tempel SELURUH isi file ini
 -- -> Run.
 --
 -- Apa yang terjadi:
---   1. Skrip membuat 6 pengguna PALSU (A sampai F) dan beberapa rumah
+--   1. Skrip membuat 7 pengguna PALSU (A sampai G) dan beberapa rumah
 --      tangga, lalu "menyamar" jadi tiap pengguna untuk mencoba hal-hal
 --      yang SEHARUSNYA berhasil dan yang SEHARUSNYA ditolak.
 --   2. Di akhir, skrip SENGAJA berhenti dengan sebuah ERROR yang isinya
@@ -73,18 +73,19 @@ $$;
 
 do $uji$
 declare
-  -- Enam pengguna palsu.
+  -- Tujuh pengguna palsu.
   v_a uuid := gen_random_uuid();  -- pembuat rumah tangga A
   v_b uuid := gen_random_uuid();  -- pembuat rumah tangga B
   v_c uuid := gen_random_uuid();  -- belum punya rumah tangga
   v_d uuid := gen_random_uuid();
   v_e uuid := gen_random_uuid();
   v_f uuid := gen_random_uuid();
+  v_g uuid := gen_random_uuid();  -- bergabung ke rumah tangga A (pengganti B)
   v_rt_a uuid;
   v_rt_b uuid;
   v_kode_a1 text;  -- dipakai C
   v_kode_a2 text;  -- dibuat lalu dibuat kedaluwarsa
-  v_kode_ab text;  -- dipakai B (B jadi anggota 2 rumah tangga)
+  v_kode_ab text;  -- ditolak untuk B (sudah punya rumah tangga), lalu dipakai G
   v_kode_a3 text;  -- dipakai D, diketik huruf kecil dengan tanda hubung
   v_kode_a4 text;  -- ditolak karena rumah tangga penuh
   v_kode_b1 text;
@@ -104,7 +105,8 @@ begin
   insert into auth.users (id, email) values
     (v_a, 'uji-a@uji.invalid'), (v_b, 'uji-b@uji.invalid'),
     (v_c, 'uji-c@uji.invalid'), (v_d, 'uji-d@uji.invalid'),
-    (v_e, 'uji-e@uji.invalid'), (v_f, 'uji-f@uji.invalid');
+    (v_e, 'uji-e@uji.invalid'), (v_f, 'uji-f@uji.invalid'),
+    (v_g, 'uji-g@uji.invalid');
 
   r := pg_temp.coba(v_a, 'authenticated', $q$select public.buat_rumah_tangga('Keluarga A')::text$q$);
   if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (buat RT A): %', r; end if;
@@ -264,29 +266,36 @@ begin
   r := pg_temp.coba(v_d, 'authenticated', pg_temp.sql_gabung(null));
   v_lap := v_lap || pg_temp.baris(r = 'OK:kode_tidak_valid:', 'Kode kosong (null) ditolak', r);
 
-  -- B (pembuat rumah tangga B) juga bergabung ke rumah tangga A.
+  -- Satu pengguna, satu rumah tangga (migrasi 6): B sudah punya rumah tangga B.
   r := pg_temp.coba(v_a, 'authenticated', format('select public.buat_kode_undangan(%L)', v_rt_a));
   v_kode_ab := substr(r, 4);
   r := pg_temp.coba(v_b, 'authenticated', pg_temp.sql_gabung(v_kode_ab));
-  v_lap := v_lap || pg_temp.baris(r = 'OK:ok:' || v_rt_a, 'B (pembuat rumah tangga B) bisa juga bergabung ke rumah tangga A', r);
+  v_lap := v_lap || pg_temp.baris(r = 'OK:sudah_punya_rumah_tangga:', 'B (sudah punya rumah tangga B) ditolak bergabung ke rumah tangga A: sudah_punya_rumah_tangga', r);
+
+  select dipakai_pada is null into v_judul from public.kode_undangan where kode = v_kode_ab;
+  v_lap := v_lap || pg_temp.baris(v_judul = 'true', 'Kode tidak hangus oleh penolakan "sudah punya rumah tangga"', coalesce(v_judul, 'null'));
 
   r := pg_temp.coba(v_b, 'authenticated', 'select count(*)::text from public.rumah_tangga');
-  v_lap := v_lap || pg_temp.baris(r = 'OK:2', 'Satu pengguna boleh ada di beberapa rumah tangga: B melihat 2', r);
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'B tetap hanya melihat 1 rumah tangga (miliknya sendiri)', r);
 
   r := pg_temp.coba(v_b, 'authenticated', 'select count(*)::text from public.kode_undangan');
   v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'B hanya melihat kode rumah tangga yang ia buat sendiri (B), bukan kode A', r);
 
   r := pg_temp.coba(v_a, 'authenticated', 'select count(*)::text from public.rumah_tangga');
-  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Setelah B bergabung, A tetap tidak melihat rumah tangga B', r);
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'A tetap tidak melihat rumah tangga B', r);
 
-  -- Rumah tangga A kini beranggota A, C, B (3 orang). D masuk -> 4 (penuh).
+  -- Kode yang sama dipakai G (belum punya rumah tangga) -> berhasil.
+  r := pg_temp.coba(v_g, 'authenticated', pg_temp.sql_gabung(v_kode_ab));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:ok:' || v_rt_a, 'G (belum punya rumah tangga) bergabung ke rumah tangga A dengan kode yang tadi ditolak untuk B', r);
+
+  -- Rumah tangga A kini beranggota A, C, G (3 orang). D masuk -> 4 (penuh).
   r := pg_temp.coba(v_a, 'authenticated', format('select public.buat_kode_undangan(%L)', v_rt_a));
   v_kode_a3 := substr(r, 4);
   r := pg_temp.coba(v_d, 'authenticated', pg_temp.sql_gabung(
          lower(substr(v_kode_a3, 1, 4) || '-' || substr(v_kode_a3, 5, 4) || ' ' || substr(v_kode_a3, 9, 4) || '-' || substr(v_kode_a3, 13, 4))));
   v_lap := v_lap || pg_temp.baris(r = 'OK:ok:' || v_rt_a, 'Kode diketik huruf kecil dengan tanda hubung/spasi tetap diterima', r);
 
-  -- Rumah tangga A sudah 4 anggota (A, C, B, D) = penuh.
+  -- Rumah tangga A sudah 4 anggota (A, C, G, D) = penuh.
   select count(*)::text into v_judul from public.anggota_rumah_tangga where rumah_tangga_id = v_rt_a;
   v_lap := v_lap || pg_temp.baris(v_judul = '4', 'Rumah tangga A kini beranggota 4 orang', v_judul);
 
@@ -415,11 +424,26 @@ begin
     with x as (insert into public.kantong (rumah_tangga_id, nama, limit_bulanan) values (%L, 'intip', 1) returning 1) select count(*)::text from x$q$, v_rt_b));
   v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'Orang luar tidak bisa mengintip "rumah tangga B penuh kantong" lewat galat', r);
 
-  -- ---- Batas rumah tangga yang dibuat (maks 5 per pengguna)
-  r := pg_temp.coba(v_d, 'authenticated', $q$select count(*)::text from (select public.buat_rumah_tangga('RT ' || g) from generate_series(1, 5) g) s$q$);
-  v_lap := v_lap || pg_temp.baris(r = 'OK:5', 'Satu pengguna bisa membuat 5 rumah tangga', r);
-  r := pg_temp.coba(v_d, 'authenticated', $q$select public.buat_rumah_tangga('Keenam')::text$q$);
-  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:batas_rumah_tangga', 'Rumah tangga ke-6 oleh pengguna yang sama ditolak', r);
+  -- ---- Satu pengguna, satu rumah tangga (migrasi 6)
+  r := pg_temp.coba(v_a, 'authenticated', $q$select public.buat_rumah_tangga('Kedua')::text$q$);
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:sudah_punya_rumah_tangga', 'Pembuat (A) tidak bisa membuat rumah tangga kedua', r);
+  r := pg_temp.coba(v_d, 'authenticated', $q$select public.buat_rumah_tangga('Ketiga')::text$q$);
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:sudah_punya_rumah_tangga', 'Anggota biasa (D) tidak bisa membuat rumah tangga baru', r);
+  select count(*) into v_n from public.rumah_tangga where nama in ('Kedua', 'Ketiga');
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Penolakan tidak meninggalkan rumah tangga setengah jadi', v_n::text);
+
+  select count(*) into v_n from pg_indexes
+  where schemaname = 'public' and tablename = 'anggota_rumah_tangga' and indexname = 'anggota_satu_rumah_tangga';
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Indeks unik "satu pengguna satu rumah tangga" terpasang di database', v_n::text);
+
+  -- Gembok terakhir: bahkan admin database pun tidak bisa menyisipkan keanggotaan kedua.
+  begin
+    insert into public.anggota_rumah_tangga (rumah_tangga_id, user_id, peran) values (v_rt_b, v_a, 'anggota');
+    v_x := 'LOLOS (salah)';
+  exception when unique_violation then
+    v_x := 'ditolak';
+  end;
+  v_lap := v_lap || pg_temp.baris(v_x = 'ditolak', 'Keanggotaan kedua untuk pengguna yang sama ditolak langsung oleh database (23505)', v_x);
 
   -- ---- Batas kode aktif per rumah tangga (maks 5)
   r := pg_temp.coba(v_b, 'authenticated', format($q$select count(*)::text from (select public.buat_kode_undangan(%L) from generate_series(1, 4)) s$q$, v_rt_b));
@@ -464,7 +488,7 @@ begin
   r := pg_temp.coba(null, 'anon', 'select count(*)::text from private.percobaan_gabung');
   v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon tidak bisa membaca catatan percobaan', r);
 
-  -- ---- Kelola anggota: rumah tangga A beranggota A (pembuat), C, B, D
+  -- ---- Kelola anggota: rumah tangga A beranggota A (pembuat), C, G, D
   r := pg_temp.coba(v_c, 'authenticated', format('select count(*)::text from public.daftar_anggota(%L)', v_rt_a));
   v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_pembuat', 'Anggota biasa tidak bisa melihat daftar anggota (email)', r);
   r := pg_temp.coba(v_f, 'authenticated', format('select count(*)::text from public.daftar_anggota(%L)', v_rt_a));
@@ -478,7 +502,7 @@ begin
 
   r := pg_temp.coba(v_a, 'authenticated', format('select public.keluarkan_anggota(%L, %L)::text', v_rt_a, v_a));
   v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:tidak_bisa_keluarkan_diri', 'Pembuat tidak bisa mengeluarkan dirinya sendiri', r);
-  r := pg_temp.coba(v_c, 'authenticated', format('select public.keluarkan_anggota(%L, %L)::text', v_rt_a, v_b));
+  r := pg_temp.coba(v_c, 'authenticated', format('select public.keluarkan_anggota(%L, %L)::text', v_rt_a, v_g));
   v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_pembuat', 'Anggota biasa tidak bisa mengeluarkan anggota lain', r);
   r := pg_temp.coba(v_a, 'authenticated', format('select public.keluarkan_anggota(%L, %L)::text', v_rt_b, v_b));
   v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_pembuat', 'A tidak bisa mengeluarkan anggota dari rumah tangga B', r);
@@ -495,14 +519,28 @@ begin
     with x as (update public.kantong set nama = 'Balas dendam' where rumah_tangga_id = %L returning 1) select count(*)::text from x$q$, v_rt_a));
   v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'C yang dikeluarkan tidak bisa mengubah kantong lagi', r);
 
-  -- ---- Pembuat hilang: anggota lain diangkat (rumah tangga A: A, B, D)
+  -- ---- Yang dikeluarkan boleh bergabung / membuat lagi (migrasi 6)
+  select kode into v_x from public.kode_undangan where rumah_tangga_id = v_rt_b and dipakai_pada is null limit 1;
+  r := pg_temp.coba(v_c, 'authenticated', pg_temp.sql_gabung(v_x));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:ok:' || v_rt_b, 'C yang dikeluarkan dari A boleh bergabung ke rumah tangga lain (B)', r);
+  r := pg_temp.coba(v_c, 'authenticated', format('select count(*)::text from public.rumah_tangga where id = %L', v_rt_a));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'C di rumah tangga barunya tetap tidak melihat rumah tangga A', r);
+
+  r := pg_temp.coba(v_b, 'authenticated', format('select public.keluarkan_anggota(%L, %L)::text', v_rt_b, v_e));
+  v_lap := v_lap || pg_temp.baris(left(r, 3) = 'OK:', 'Pembuat B mengeluarkan anggota E', r);
+  r := pg_temp.coba(v_e, 'authenticated', $q$select public.buat_rumah_tangga('Keluarga E')::text$q$);
+  v_lap := v_lap || pg_temp.baris(left(r, 3) = 'OK:', 'E yang dikeluarkan boleh membuat rumah tangga baru', r);
+  r := pg_temp.coba(v_e, 'authenticated', 'select count(*)::text from public.rumah_tangga');
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'E hanya melihat rumah tangga barunya (bukan B lagi)', r);
+
+  -- ---- Pembuat hilang: anggota lain diangkat (rumah tangga A: A, G, D)
   delete from auth.users where id = v_a;
   select count(*) into v_n from public.anggota_rumah_tangga where rumah_tangga_id = v_rt_a and peran = 'pembuat';
   v_lap := v_lap || pg_temp.baris(v_n = 1, 'Akun pembuat dihapus: tepat satu anggota lain diangkat jadi pembuat', v_n::text);
   select count(*) into v_n from public.anggota_rumah_tangga where rumah_tangga_id = v_rt_a;
   v_lap := v_lap || pg_temp.baris(v_n = 2, 'Anggota rumah tangga A yang tersisa: 2 orang', v_n::text);
-  select count(*) into v_n from public.anggota_rumah_tangga where rumah_tangga_id = v_rt_a and peran = 'pembuat' and user_id in (v_b, v_d);
-  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Pembuat baru adalah salah satu anggota yang tersisa (B atau D)', v_n::text);
+  select count(*) into v_n from public.anggota_rumah_tangga where rumah_tangga_id = v_rt_a and peran = 'pembuat' and user_id in (v_g, v_d);
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Pembuat baru adalah salah satu anggota yang tersisa (G atau D)', v_n::text);
 
   -- ---------- Rangkuman ----------
   v_gagal := (length(v_lap) - length(replace(v_lap, '[GAGAL]', ''))) / 7;

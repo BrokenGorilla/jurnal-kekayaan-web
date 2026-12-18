@@ -86,6 +86,10 @@ Perintah lain yang berguna:
       (jalankan **sebelum** memakai versi aplikasi ini; lihat catatan di
       `supabase/README.md`)
    5. `supabase/migrations/20261218000005_kelola_anggota.sql`
+   6. `supabase/migrations/20261218000006_satu_rumah_tangga.sql`
+      (satu pengguna = satu rumah tangga; **berhenti dengan pesan jelas**
+      kalau masih ada akun di lebih dari satu rumah tangga, tanpa menghapus
+      apa pun; lihat panduan di `docs/UJI_PRIVASI.md`)
 
    Hasil yang benar tiap kali: `Success. No rows returned`. Penjelasan
    lengkap tiap file, cara memeriksa hasilnya, dan cara mengulang dari nol
@@ -172,8 +176,8 @@ src/
 
 supabase/
 ├── README.md                 Urutan menjalankan SQL + penjelasan + cara memeriksa
-├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1, 2, 3)
-└── tests/uji_privasi.sql     Uji otomatis: 70 pemeriksaan privasi & kode undangan
+├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 6)
+└── tests/uji_privasi.sql     Uji otomatis: 117 pemeriksaan privasi, kode undangan, satu-rumah-tangga
 
 docs/
 └── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + dua akun)
@@ -214,7 +218,9 @@ File konfigurasi di luar `src/`:
   database bocor; kode berumur pendek dan sekali pakai).
 - **Rumah tangga yang sedang dibuka** ditentukan oleh `?rt=...` di alamat,
   bukan cookie. Nilai ngawur atau milik orang lain diabaikan (kembali ke
-  rumah tangga pertama pengguna).
+  rumah tangga pengguna). Sejak migrasi 6 pengguna hanya punya satu rumah
+  tangga, jadi `?rt=` sebenarnya tidak lagi perlu; sengaja dibiarkan agar
+  perubahan Tahap 3 tetap kecil (bisa dirapikan di tahap lain).
 - **Limit harian/mingguan** adalah kolom hitungan otomatis di database
   (bulanan ÷ 30; bulanan × 7 ÷ 30), dibulatkan ke Rupiah terdekat. Jadi tidak
   mungkin tidak sinkron dengan limit bulanan. Hanya untuk kantong "variabel".
@@ -223,8 +229,8 @@ File konfigurasi di luar `src/`:
   kantong; hanya **pembuat** yang boleh membuat/membatalkan kode undangan.
 - **Tombol "Pakai contoh kantong"** hanya bisa dipakai selama rumah tangga
   belum punya kantong (mencegah dobel saat terpencet dua kali).
-- **Batas jumlah** (migrasi 4): 5 rumah tangga per pembuat, 5 kode aktif per
-  rumah tangga, 50 kantong per rumah tangga. Kode salah: 10 kali per 15
+- **Batas jumlah** (migrasi 4): 5 kode aktif per rumah tangga, 50 kantong per
+  rumah tangga. (Batas "5 rumah tangga per pembuat" dicabut di migrasi 6.) Kode salah: 10 kali per 15
   menit per pengguna. Akun anonim ditolak. Nama menolak karakter tak terlihat.
 - **Pembuat bisa mengeluarkan anggota** (migrasi 5) dan melihat email anggota
   lewat fungsi `daftar_anggota`. Bila pembuat hilang (akunnya dihapus),
@@ -232,6 +238,12 @@ File konfigurasi di luar `src/`:
 - **Header keamanan** di `next.config.ts` (tidak boleh dimuat dalam iframe,
   `nosniff`, dll). Content-Security-Policy penuh sengaja belum dipasang
   karena risiko merusak skrip bawaan Next.js; bisa jadi tugas lanjutan.
+- **Satu pengguna, satu rumah tangga** (migrasi 6, Tahap 3): dijaga indeks
+  unik di database, bukan hanya oleh aplikasi. `buat_rumah_tangga` dan
+  `gabung_dengan_kode` menjawab `sudah_punya_rumah_tangga` bila sudah punya
+  (kode tidak hangus). Pengguna yang dikeluarkan boleh membuat/bergabung lagi.
+  Alasannya: layar transaksi dan sisa limit selalu menunjuk satu rumah tangga
+  yang jelas, dan Beranda tidak butuh pemilih rumah tangga lagi.
 - **Belum ada** (tidak diminta di Tahap 2): keluar sendiri dari rumah tangga,
   menghapus/mengganti nama rumah tangga. Seorang anggota nakal masih bisa
   menghapus kantong (semua anggota memang boleh mengubah kantong); satu-satunya

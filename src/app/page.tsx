@@ -22,7 +22,7 @@ type Kantong = {
 // Transaksi dan dashboard dikerjakan di Tahap 3.
 export default async function Beranda({ searchParams }: PageProps<"/">) {
   const konteks = await muatKonteks(ambilRt(await searchParams));
-  const { supabase, user, daftar, aktif, galat } = konteks;
+  const { supabase, user, aktif, galat } = konteks;
 
   if (galat) {
     return (
@@ -64,27 +64,6 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
           </span>
         </p>
       </div>
-
-      {/* Pindah rumah tangga: hanya tampil kalau punya lebih dari satu. */}
-      {daftar.length > 1 && (
-        <nav aria-label="Pilih rumah tangga" className="flex flex-wrap gap-2">
-          {daftar.map((d) => (
-            <Link
-              key={d.id}
-              href={`/?rt=${d.id}`}
-              aria-current={d.id === aktif.id ? "page" : undefined}
-              className={
-                "rounded-full border px-3 py-1.5 text-sm " +
-                (d.id === aktif.id
-                  ? "border-emerald-600 bg-emerald-600 font-semibold text-white"
-                  : "border-slate-300 bg-white text-slate-700")
-              }
-            >
-              {d.nama}
-            </Link>
-          ))}
-        </nav>
-      )}
 
       {adaGalatBaca && (
         <PesanGalat>Daftar kantong gagal dimuat. Coba muat ulang halaman.</PesanGalat>
@@ -167,9 +146,6 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
             Undang anggota
           </Link>
         )}
-        <Link href="/mulai" className={kelasTautanTombol}>
-          Buat / gabung rumah tangga lain
-        </Link>
       </div>
 
       <form action={keluar}>
