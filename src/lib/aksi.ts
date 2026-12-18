@@ -37,7 +37,7 @@ export function terjemahkanGalatDb(error: {
     case "belum_login":
       return "Sesi Anda berakhir. Silakan masuk lagi.";
     case "nama_tidak_valid":
-      return "Nama harus 1 sampai 60 karakter.";
+      return "Nama harus 1 sampai 60 karakter dan tanpa karakter tak terlihat.";
     case "bukan_pembuat":
       return "Hanya pembuat rumah tangga yang boleh melakukan ini.";
     case "bukan_anggota":
@@ -52,6 +52,20 @@ export function terjemahkanGalatDb(error: {
       return "Kode ini sudah kedaluwarsa (berlaku 7 hari). Minta kode baru kepada pembuat rumah tangga.";
     case "sudah_anggota":
       return "Anda sudah menjadi anggota rumah tangga ini.";
+    case "akun_anonim":
+      return "Akun tamu (anonim) tidak boleh memakai fitur ini. Silakan daftar dengan email.";
+    case "terlalu_banyak_percobaan":
+      return "Terlalu banyak kode yang salah. Tunggu sekitar 15 menit, lalu coba lagi.";
+    case "batas_rumah_tangga":
+      return "Anda sudah membuat 5 rumah tangga. Itulah batas maksimal.";
+    case "terlalu_banyak_kode":
+      return "Sudah ada 5 kode yang aktif. Batalkan satu kode atau tunggu sampai terpakai/kedaluwarsa.";
+    case "batas_kantong":
+      return "Jumlah kantong sudah mencapai batas maksimal (50).";
+    case "tidak_bisa_keluarkan_diri":
+      return "Anda tidak bisa mengeluarkan diri sendiri dari sini.";
+    case "anggota_tidak_ditemukan":
+      return "Anggota tidak ditemukan. Mungkin sudah dikeluarkan; muat ulang halaman.";
     case "sudah_ada_kantong":
       return "Rumah tangga ini sudah punya kantong. Contoh hanya bisa dipakai saat belum ada kantong.";
   }
@@ -59,7 +73,7 @@ export function terjemahkanGalatDb(error: {
     case "23505": // nama kembar
       return "Sudah ada kantong dengan nama itu.";
     case "23514": // melanggar aturan data (check)
-      return "Data tidak valid. Nama 1 sampai 60 karakter, limit Rp0 sampai Rp1.000.000.000.000.";
+      return "Data tidak valid. Nama 1 sampai 60 karakter (tanpa karakter tak terlihat), limit Rp0 sampai Rp1.000.000.000.000.";
     case "42501": // tidak punya izin
       return "Anda tidak punya izin untuk melakukan ini.";
     case "42P01": // tabel tidak ada

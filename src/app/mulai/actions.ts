@@ -12,7 +12,7 @@ import {
   terjemahkanGalatDb,
   type HasilAksi,
 } from "@/lib/aksi";
-import { MAKS_NAMA } from "@/lib/konstanta";
+import { MAKS_NAMA, namaValid } from "@/lib/konstanta";
 import { wajibLogin } from "@/lib/rumah-tangga";
 
 export async function buatRumahTangga(
@@ -22,8 +22,11 @@ export async function buatRumahTangga(
   const nama = ambilTeks(formData, "nama").trim();
   const nilai = { nama };
 
-  if (nama.length < 1 || nama.length > MAKS_NAMA) {
-    return { galat: `Nama harus 1 sampai ${MAKS_NAMA} karakter.`, nilai };
+  if (!namaValid(nama)) {
+    return {
+      galat: `Nama harus 1 sampai ${MAKS_NAMA} karakter dan tanpa karakter tak terlihat.`,
+      nilai,
+    };
   }
 
   const { supabase } = await wajibLogin();
@@ -58,10 +61,28 @@ export async function gabungRumahTangga(
   const { data, error } = await supabase.rpc("gabung_dengan_kode", {
     p_kode: kode,
   });
-  if (error || typeof data !== "string") {
-    return { galat: terjemahkanGalatDb(error ?? {}), nilai };
+  if (error) return { galat: terjemahkanGalatDb(error), nilai };
+
+  // Sejak migrasi 4, fungsi mengembalikan satu baris: { hasil, id_rumah_tangga }.
+  // `hasil` = "ok" atau kata kunci penolakan (mis. "kode_sudah_dipakai").
+  const baris = Array.isArray(data) ? data[0] : data;
+  if (!baris || typeof baris !== "object") {
+    return { galat: terjemahkanGalatDb({}), nilai };
   }
+  const { hasil, id_rumah_tangga: idRt } = baris as {
+    hasil?: unknown;
+    id_rumah_tangga?: unknown;
+  };
+  if (hasil !== "ok") {
+    return {
+      galat: terjemahkanGalatDb({
+        message: typeof hasil === "string" ? hasil : undefined,
+      }),
+      nilai,
+    };
+  }
+  if (typeof idRt !== "string") return { galat: terjemahkanGalatDb({}), nilai };
 
   revalidatePath("/", "layout");
-  redirect(`/?rt=${data}`);
+  redirect(`/?rt=${idRt}`);
 }

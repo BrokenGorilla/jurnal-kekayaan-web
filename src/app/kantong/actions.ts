@@ -15,7 +15,7 @@ import {
   type HasilAksi,
 } from "@/lib/aksi";
 import { bacaRupiah } from "@/lib/format";
-import { MAKS_NAMA } from "@/lib/konstanta";
+import { MAKS_NAMA, namaValid } from "@/lib/konstanta";
 import { wajibLogin } from "@/lib/rumah-tangga";
 
 const PESAN_RT = "Rumah tangga tidak dikenali. Muat ulang halaman.";
@@ -33,8 +33,11 @@ function bacaIsianKantong(formData: FormData):
     variabel: variabel ? "on" : "",
   };
 
-  if (nama.length < 1 || nama.length > MAKS_NAMA) {
-    return { galat: `Nama kantong harus 1 sampai ${MAKS_NAMA} karakter.`, nilai };
+  if (!namaValid(nama)) {
+    return {
+      galat: `Nama kantong harus 1 sampai ${MAKS_NAMA} karakter dan tanpa karakter tak terlihat.`,
+      nilai,
+    };
   }
   const limit = bacaRupiah(limitTeks);
   if (limit === null) {
