@@ -48,7 +48,8 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
-  const sedangDiAuth = path === AWALAN_AUTH || path.startsWith(`${AWALAN_AUTH}/`);
+  const sedangDiAuth =
+    path === AWALAN_AUTH || path.startsWith(`${AWALAN_AUTH}/`);
   const halamanPublik = HALAMAN_PUBLIK.includes(path) || sedangDiAuth;
 
   let tujuan: string | null = null;
