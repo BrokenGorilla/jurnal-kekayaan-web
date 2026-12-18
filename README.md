@@ -43,6 +43,7 @@ Perintah lain yang berguna:
 | --- | --- |
 | `npm run build` | Mencoba membangun versi produksi (seperti yang dilakukan Vercel) |
 | `npm run lint` | Memeriksa kerapian dan kesalahan umum kode |
+| `npm test` | Menjalankan tes unit (pembaca angka Rupiah, aturan catatan) dengan `vitest` |
 
 ---
 
@@ -90,8 +91,10 @@ Perintah lain yang berguna:
    5. `supabase/migrations/20261218000005_kelola_anggota.sql`
    6. `supabase/migrations/20261218000006_satu_rumah_tangga.sql`
       (satu pengguna = satu rumah tangga; **berhenti dengan pesan jelas**
-      kalau masih ada akun di lebih dari satu rumah tangga, tanpa menghapus
-      apa pun; lihat panduan di `docs/UJI_PRIVASI.md`)
+      dan membatalkan semuanya kalau masih ada akun di lebih dari satu rumah
+      tangga, tanpa menghapus apa pun). Untuk database yang sudah berisi
+      Tahap 2, **cek dulu** dengan query "langkah a" di `supabase/README.md`
+      bagian 1; panduan perbaikan ada di `docs/UJI_PRIVASI.md`.
    7. `supabase/migrations/20261218000007_tabel_transaksi.sql`
       (tabel transaksi + aturan keamanannya)
    8. `supabase/migrations/20261218000008_ringkasan_kantong.sql`
@@ -152,7 +155,9 @@ src/
 │   │   ├── server.ts         Menyambung ke Supabase dari sisi server
 │   │   └── proxy.ts          Isi "satpam": segarkan login, arahkan tamu ke /masuk
 │   ├── konstanta.ts          Angka aturan: maks 4 anggota, panjang & karakter nama, batas limit/jumlah/transaksi
-│   ├── format.ts             Tulis/baca Rupiah ("Rp1.500.000"), format kode & tanggal
+│   ├── format.ts             Tulis/baca Rupiah ("Rp1.500.000"; pembaca ketat, tolak pecahan), format kode & tanggal
+│   ├── format.test.ts        Tes unit pembaca Rupiah (`npm test`)
+│   ├── konstanta.test.ts     Tes unit aturan catatan & nama (`npm test`)
 │   ├── waktu.ts              "Hari ini" menurut Jakarta (WIB), bukan jam server
 │   ├── anggaran.ts           Status limit (aman / mendekati ≥90% / melebihi ≥100%) & periode kantong
 │   ├── aksi.ts               Tipe hasil formulir + penerjemah galat database ke bahasa Indonesia
@@ -189,7 +194,7 @@ src/
 supabase/
 ├── README.md                 Urutan menjalankan SQL + penjelasan + cara memeriksa
 ├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 8)
-└── tests/uji_privasi.sql     Uji otomatis: 224 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB
+└── tests/uji_privasi.sql     Uji otomatis: 230 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB
 
 docs/
 └── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + tiga akun)
@@ -201,6 +206,7 @@ File konfigurasi di luar `src/`:
 - `.gitignore` — daftar file yang tidak boleh masuk GitHub (termasuk `.env.local`).
 - `next.config.ts`, `tsconfig.json`, `eslint.config.mjs` — pengaturan alat.
 - `package.json` — daftar paket yang dipakai.
+- `vitest.config.ts` — pengaturan alat tes unit (`npm test`).
 
 ## 5. Keputusan teknis (singkat)
 
@@ -310,6 +316,18 @@ File konfigurasi di luar `src/`:
   periode pemicu; kantong biasa hanya bulanan.
 - **Satu rumah tangga per pengguna** (migrasi 6) sudah dijelaskan di Tahap 2
   di atas; `?rt=` sengaja masih dipertahankan agar perubahan kecil.
+- **Migrasi 6 bersifat "semua atau tidak sama sekali"**: dibungkus
+  `begin; ... commit;`. Bila pemeriksaan data lama menemukan akun dobel,
+  indeks lama tidak terbuang dan fungsi lama tidak terganti.
+- **Pembaca angka Rupiah ketat** (`periksaRupiah` / `bacaRupiah`): titik hanya
+  dianggap pemisah ribuan bila membentuk kelompok tepat 3 angka
+  (`1.500.000`). `25.5`, `25.50`, `1.50`, `12,50`, dan `0.500` **ditolak
+  dengan pesan jelas**, tidak diam-diam diubah arti. Tanda minus, huruf, dan
+  isian kosong juga punya pesan sendiri. Berlaku untuk jumlah transaksi dan
+  limit kantong.
+- **Aturan catatan transaksi** melarang juga U+2028, U+2029, U+061C, U+00AD,
+  dan U+3164 (di database dan di aplikasi sekaligus). Aturan **nama**
+  sengaja tidak diubah karena constraint-nya ada di migrasi 4.
 
 ### Yang belum ada
 

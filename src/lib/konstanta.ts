@@ -35,13 +35,24 @@ export const TANGGAL_PALING_AWAL = "2000-01-01";
 const POLA_KARAKTER_TERLARANG =
   /[\u0001-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/;
 
+// Aturan catatan transaksi sedikit LEBIH KETAT dari aturan nama: selain yang
+// di atas, juga menolak lima karakter yang bisa menyamar atau merusak
+// tampilan satu baris catatan:
+//   U+2028 pemisah baris, U+2029 pemisah paragraf (pecah jadi dua baris),
+//   U+061C penanda arah Arab, U+00AD tanda hubung lunak (tak terlihat),
+//   U+3164 huruf pengisi Hangul (tampak seperti spasi kosong).
+// HARUS sama dengan constraint `transaksi_catatan_aman` di migrasi 7.
+// (Aturan NAMA tidak berubah karena constraint nama ada di migrasi 4.)
+const POLA_CATATAN_TERLARANG =
+  /[\u0001-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFEFF]/;
+
 // Apakah catatan transaksi sah? (Boleh kosong; maks 100 karakter; tanpa baris
 // baru, tab, dan karakter tak terlihat. Sama dengan aturan di database.)
 // Array.from menghitung per karakter sungguhan (emoji = 1), seperti Postgres.
 export function catatanValid(catatan: string): boolean {
   return (
     Array.from(catatan).length <= MAKS_CATATAN &&
-    !POLA_KARAKTER_TERLARANG.test(catatan)
+    !POLA_CATATAN_TERLARANG.test(catatan)
   );
 }
 

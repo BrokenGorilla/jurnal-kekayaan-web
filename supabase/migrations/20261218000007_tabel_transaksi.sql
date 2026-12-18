@@ -65,8 +65,12 @@ create table if not exists public.transaksi (
     check (jumlah > 0 and jumlah <= 1000000000),
 
   -- Catatan opsional (boleh kosong/NULL), maksimal 100 karakter, tanpa
-  -- baris baru, tab, dan karakter tak terlihat (aturan yang sama dengan
-  -- nama kantong). Catatan yang hanya berisi spasi juga ditolak.
+  -- baris baru, tab, dan karakter tak terlihat (aturan nama kantong, PLUS
+  -- lima karakter tambahan: U+2028 pemisah baris, U+2029 pemisah paragraf,
+  -- U+061C penanda arah Arab, U+00AD tanda hubung lunak, U+3164 huruf
+  -- pengisi Hangul yang tampak seperti spasi). Catatan yang hanya berisi
+  -- spasi juga ditolak. Daftar ini HARUS sama dengan catatanValid() di
+  -- src/lib/konstanta.ts.
   catatan text
     constraint transaksi_catatan_aman
     check (
@@ -74,7 +78,7 @@ create table if not exists public.transaksi (
       or (
         char_length(catatan) <= 100
         and btrim(catatan) <> ''
-        and catatan !~ '[\u0001-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]'
+        and catatan !~ '[\u0001-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFEFF]'
       )
     ),
 

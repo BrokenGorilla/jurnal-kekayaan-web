@@ -736,6 +736,21 @@ begin
   v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Catatan berisi spasi lebar-nol ditolak', r);
   r := pg_temp.coba(v_a, 'authenticated', pg_temp.sql_tambah(v_rt_a, v_ka, '1000', 'arah' || chr(8238) || 'tulis', v_hari));
   v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Catatan berisi penanda arah tulisan (RLO) ditolak', r);
+  -- Lima karakter tambahan (U+2028, U+2029, U+061C, U+00AD, U+3164): diuji lewat
+  -- chr(kode) supaya file ini tidak berisi karakter tak terlihat sungguhan.
+  r := pg_temp.coba(v_a, 'authenticated', pg_temp.sql_tambah(v_rt_a, v_ka, '1000', 'pisah' || chr(8232) || 'baris', v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Catatan berisi pemisah baris U+2028 ditolak', r);
+  r := pg_temp.coba(v_a, 'authenticated', pg_temp.sql_tambah(v_rt_a, v_ka, '1000', 'pisah' || chr(8233) || 'paragraf', v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Catatan berisi pemisah paragraf U+2029 ditolak', r);
+  r := pg_temp.coba(v_a, 'authenticated', pg_temp.sql_tambah(v_rt_a, v_ka, '1000', 'arab' || chr(1564) || 'arah', v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Catatan berisi penanda arah Arab U+061C ditolak', r);
+  r := pg_temp.coba(v_a, 'authenticated', pg_temp.sql_tambah(v_rt_a, v_ka, '1000', 'hubung' || chr(173) || 'lunak', v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Catatan berisi tanda hubung lunak U+00AD ditolak', r);
+  r := pg_temp.coba(v_a, 'authenticated', pg_temp.sql_tambah(v_rt_a, v_ka, '1000', 'hangul' || chr(12644) || 'kosong', v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Catatan berisi huruf pengisi Hangul U+3164 ditolak', r);
+  r := pg_temp.coba(v_a, 'authenticated', format($q$
+    with x as (update public.transaksi set catatan = 'a' || chr(8232) || 'b' where id = %L returning 1) select count(*)::text from x$q$, v_t1));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Mengubah catatan jadi berisi U+2028 saat UPDATE ditolak', r);
   r := pg_temp.coba(v_a, 'authenticated', pg_temp.sql_tambah(v_rt_a, v_ka, '1000', repeat('x', 101), v_hari));
   v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Catatan 101 karakter ditolak', r);
   r := pg_temp.coba(v_a, 'authenticated', pg_temp.sql_tambah(v_rt_a, v_ka, '1000', '    ', v_hari));

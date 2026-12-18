@@ -10,15 +10,77 @@ export function formatRupiah(angka: number): string {
   return `${tanda}Rp${digit}`;
 }
 
-// Membaca ketikan pengguna menjadi angka Rupiah.
-// Boleh diketik "1500000", "1.500.000", atau "Rp 1.500.000".
-// Mengembalikan null kalau bukan bilangan bulat 0 .. 1 triliun
-// (misalnya ada huruf, koma desimal, atau tanda minus).
+// Alasan sebuah ketikan jumlah Rupiah ditolak.
+export type AlasanRupiahDitolak =
+  | "kosong" // tidak diisi
+  | "negatif" // diawali tanda minus
+  | "pecahan" // koma, atau titik yang bukan pemisah ribuan ("25.5", "12,50")
+  | "bukan_angka" // ada huruf atau karakter lain
+  | "terlalu_besar"; // lebih dari batas wajar
+
+export type HasilRupiah = { angka: number } | { alasan: AlasanRupiahDitolak };
+
+// Memeriksa ketikan pengguna dan memberi tahu KENAPA ditolak (kalau ditolak).
+//
+// Aturan (sengaja ketat, supaya angka tidak pernah diam-diam berubah):
+//  - Hanya bilangan bulat Rupiah. Boleh diawali "Rp" (huruf besar/kecil) dan
+//    spasi, mis. "Rp 1.500.000".
+//  - Titik HANYA dibaca sebagai pemisah ribuan bila membentuk kelompok
+//    tepat 3 angka: "1.500.000" -> 1500000 (pola ^\d{1,3}(\.\d{3})+$).
+//    Kelompok pertama tidak boleh berawalan 0 ("0.500" ditolak: itu lebih
+//    mirip pecahan 0,5 daripada 500).
+//  - Selain bentuk itu, hanya angka polos: "1500000".
+//  - Semua yang lain DITOLAK, bukan ditebak: "25.5", "25.50", "1.50",
+//    "12,50" (tebakan "25.5 = Rp255" akan merusak catatan keuangan).
+export function periksaRupiah(teks: string): HasilRupiah {
+  const t = teks.trim().replace(/^rp\s*/i, "");
+
+  if (t === "") return { alasan: "kosong" };
+  if (t.startsWith("-")) return { alasan: "negatif" };
+  if (t.includes(",")) return { alasan: "pecahan" };
+
+  let digit: string;
+  if (/^\d+$/.test(t)) {
+    digit = t; // angka polos
+  } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) {
+    digit = t.replace(/\./g, ""); // titik ribuan yang sah
+  } else if (/^[\d.]+$/.test(t)) {
+    return { alasan: "pecahan" }; // angka dengan titik yang bukan ribuan
+  } else {
+    return { alasan: "bukan_angka" };
+  }
+
+  if (digit.length > 13) return { alasan: "terlalu_besar" };
+  const angka = Number(digit);
+  if (angka > MAKS_LIMIT) return { alasan: "terlalu_besar" };
+  return { angka };
+}
+
+// Membaca ketikan pengguna menjadi angka Rupiah (null bila ditolak).
+// Lihat periksaRupiah untuk aturan lengkap dan alasan penolakan.
 export function bacaRupiah(teks: string): number | null {
-  const bersih = teks.replace(/rp/gi, "").replace(/[\s.]/g, "");
-  if (!/^\d{1,13}$/.test(bersih)) return null;
-  const angka = Number(bersih);
-  return angka <= MAKS_LIMIT ? angka : null;
+  const hasil = periksaRupiah(teks);
+  return "angka" in hasil ? hasil.angka : null;
+}
+
+// Kalimat galat bahasa Indonesia untuk ketikan yang ditolak.
+// `nama` = nama isian di layar, mis. "Jumlah" atau "Limit bulanan".
+export function pesanGalatRupiah(
+  alasan: AlasanRupiahDitolak,
+  nama: string,
+): string {
+  switch (alasan) {
+    case "kosong":
+      return `${nama} belum diisi.`;
+    case "negatif":
+      return `${nama} tidak boleh negatif. Tulis angka tanpa tanda minus, contoh: 25000.`;
+    case "pecahan":
+      return `${nama} harus bilangan bulat Rupiah, tanpa pecahan. Koma dan titik desimal tidak diterima ("25.5" atau "12,50" ditolak). Titik hanya boleh sebagai pemisah ribuan dengan tepat 3 angka sesudahnya, contoh: 25000 atau 25.000.`;
+    case "terlalu_besar":
+      return `${nama} terlalu besar.`;
+    case "bukan_angka":
+      return `${nama} harus angka bulat Rupiah, contoh: 25000 (tanpa huruf atau simbol).`;
+  }
 }
 
 // Memecah kode 16 karakter jadi 4 kelompok agar mudah dibaca/disalin:

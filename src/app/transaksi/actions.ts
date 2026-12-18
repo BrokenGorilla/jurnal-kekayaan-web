@@ -16,7 +16,7 @@ import {
   terjemahkanGalatDb,
   type HasilAksi,
 } from "@/lib/aksi";
-import { bacaRupiah, formatRupiah } from "@/lib/format";
+import { formatRupiah, pesanGalatRupiah, periksaRupiah } from "@/lib/format";
 import {
   catatanValid,
   MAKS_CATATAN,
@@ -54,14 +54,16 @@ function bacaIsianTransaksi(
     return { galat: "Pilih kantong terlebih dahulu.", nilai };
   }
 
-  const jumlah = bacaRupiah(jumlahTeks);
-  if (jumlah === null) {
-    return {
-      galat:
-        "Jumlah harus angka bulat Rupiah, contoh: 25000 (tanpa koma, huruf, atau tanda minus).",
-      nilai,
-    };
+  const hasilJumlah = periksaRupiah(jumlahTeks);
+  if ("alasan" in hasilJumlah) {
+    // Angka raksasa: pakai pesan yang menyebut batas per transaksi.
+    const galat =
+      hasilJumlah.alasan === "terlalu_besar"
+        ? `Jumlah terlalu besar. Paling besar ${formatRupiah(MAKS_JUMLAH_TRANSAKSI)} per transaksi.`
+        : pesanGalatRupiah(hasilJumlah.alasan, "Jumlah");
+    return { galat, nilai };
   }
+  const jumlah = hasilJumlah.angka;
   if (jumlah <= 0) {
     return { galat: "Jumlah harus lebih dari Rp0.", nilai };
   }

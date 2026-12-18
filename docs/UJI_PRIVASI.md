@@ -26,8 +26,8 @@ Syarat: migrasi 1 sampai 8 sudah dijalankan (lihat `supabase/README.md`).
 3. Hasilnya muncul sebagai **pesan error** (ini disengaja, supaya semua data
    uji dibatalkan dan database Anda tetap bersih). Baca baris pertamanya:
 
-   - `SEMUA 224 UJI LULUS` → **lulus**.
-   - `ADA n DARI 224 UJI GAGAL` → ada yang bermasalah. Cari baris yang
+   - `SEMUA 230 UJI LULUS` → **lulus**.
+   - `ADA n DARI 230 UJI GAGAL` → ada yang bermasalah. Cari baris yang
      diawali `[GAGAL]`; kirimkan kepada saya.
 
 Skrip ini membuat 7 pengguna palsu (baris sementara di `auth.users`) lalu
@@ -55,7 +55,8 @@ Isi uji, ringkas:
   lain; `dicatat_oleh` tidak bisa dipalsukan atau diubah (dua lapis: izin kolom
   dan trigger); `rumah_tangga_id` tidak bisa diubah; anggota yang dikeluarkan
   dan `anon` ditolak; jumlah ≤ 0 atau > Rp1 miliar, tanggal masa depan (WIB),
-  dan catatan tak valid ditolak; batas 1.000 transaksi per rumah tangga
+  dan catatan tak valid ditolak (baris baru, tab, karakter tak terlihat, serta
+  U+2028, U+2029, U+061C, U+00AD, U+3164, baik saat menambah maupun mengubah); batas 1.000 transaksi per rumah tangga
   berlaku (termasuk saat menambah banyak sekaligus); menghapus kantong ikut
   menghapus transaksinya; `daftar_pencatat` hanya untuk anggota dan hanya
   memberi bagian email sebelum "@"; tabel `auth.users` tetap tertutup.
@@ -256,7 +257,7 @@ membuka satu tempat lagi.
 
 | Pemeriksaan | Lulus bila |
 | --- | --- |
-| A. Uji otomatis | `SEMUA 224 UJI LULUS` |
+| A. Uji otomatis | `SEMUA 230 UJI LULUS` |
 | B1 langkah 7-10 | Tidak pernah terlihat data rumah tangga lain |
 | B2 langkah 3-5 | Tidak ada tombol "Buat / gabung rumah tangga lain"; `/mulai` hanya menjelaskan |
 | B2 langkah 8 | "Kode ini sudah dipakai" |
@@ -277,7 +278,13 @@ membuka satu tempat lagi.
 Artinya di database Anda ada akun yang **masih menjadi anggota lebih dari satu
 rumah tangga** (mis. dari uji manual Tahap 2 yang dulu menyuruh satu akun
 bergabung ke rumah tangga kedua). Migrasi sengaja **berhenti dan tidak
-menghapus apa pun**; Anda yang memutuskan.
+menghapus apa pun**; Anda yang memutuskan. Seluruh file dibungkus
+`begin; ... commit;`, jadi saat berhenti **tidak ada perubahan yang tersisa**
+(indeks lama tetap ada, fungsi lama tetap utuh). Kalau muncul pesan
+"current transaction is aborted", jalankan `rollback;` lalu lanjutkan.
+
+Sebelum menjalankan migrasi 6, Anda juga bisa mengecek lebih dulu dengan query
+"langkah a" di `supabase/README.md` bagian 1.
 
 1. **Lihat siapa saja** (SQL Editor, hanya menampilkan):
 

@@ -29,9 +29,15 @@ export async function wajibLogin(): Promise<{
 export type Konteks = {
   supabase: SupabaseClient;
   user: User;
-  // Semua rumah tangga tempat pengguna menjadi anggota (boleh lebih dari satu).
+  // Rumah tangga tempat pengguna menjadi anggota. Sejak migrasi 6 (satu
+  // pengguna = satu rumah tangga) isinya paling banyak SATU. Tetap berupa
+  // daftar agar kode lama tidak perlu dirombak; kalau suatu saat aturannya
+  // dilonggarkan lagi, bentuk ini sudah siap.
   daftar: RumahTangga[];
-  // Rumah tangga yang sedang dibuka (dipilih lewat ?rt=... di alamat).
+  // Rumah tangga yang sedang dibuka. Karena daftar paling banyak satu isi,
+  // ini sama dengan satu-satunya rumah tangga pengguna (atau null bila belum
+  // punya). ?rt=... di alamat sekarang praktis tidak berpengaruh: nilai yang
+  // bukan milik pengguna selalu diabaikan.
   aktif: RumahTangga | null;
   // Pesan kalau database gagal dibaca (mis. migrasi belum dijalankan).
   galat?: string;

@@ -11,6 +11,41 @@ sendiri** ke Supabase SQL Editor, tanpa alat tambahan.
 Jalankan **berurutan**, satu file satu kali Run. Urutan penting karena file
 berikutnya memakai hasil file sebelumnya.
 
+### Urutan lengkap untuk database yang sudah berisi Tahap 2 (migrasi 1-5 sudah jalan)
+
+Lakukan **a sampai e, berurutan**, masing-masing di *SQL Editor → New query →
+Run*. Jangan melompat, dan berhenti bila ada langkah yang hasilnya tidak
+sesuai.
+
+| Langkah | Apa yang dijalankan | Hasil yang benar |
+| --- | --- | --- |
+| **a** | **Query pengecekan** (di bawah tabel ini): mencari akun yang masih di lebih dari satu rumah tangga. Hanya menampilkan, tidak mengubah apa pun. | `Success. No rows returned` (tidak ada baris). Kalau ada baris, **berhenti**: rapikan dulu dengan panduan "Jika migrasi 6 gagal" di `docs/UJI_PRIVASI.md`, lalu ulangi langkah a. |
+| **b** | `migrations/20261218000006_satu_rumah_tangga.sql` (migrasi **6**) | `Success. No rows returned`. Bila masih ada akun dobel, file ini berhenti dengan pesan "MIGRASI 6 DIBATALKAN" dan **membatalkan semuanya** (dibungkus `begin; ... commit;`, jadi tidak ada yang berubah setengah jalan). |
+| **c** | `migrations/20261218000007_tabel_transaksi.sql` (migrasi **7**) | `Success. No rows returned` |
+| **d** | `migrations/20261218000008_ringkasan_kantong.sql` (migrasi **8**) | `Success. No rows returned` |
+| **e** | `tests/uji_privasi.sql` (uji otomatis) | Pesan error **yang disengaja** (supaya data uji dibatalkan) yang baris pertamanya `SEMUA 230 UJI LULUS`. Angka 230 adalah jumlah uji pada versi ini dan bisa bertambah di versi berikutnya; yang penting kalimatnya `SEMUA n UJI LULUS`, bukan `ADA n DARI m UJI GAGAL`. |
+
+Query pengecekan untuk langkah **a** (hanya membaca):
+
+```sql
+select u.email, rt.nama as rumah_tangga, a.peran, a.bergabung_pada
+from public.anggota_rumah_tangga a
+join auth.users u on u.id = a.user_id
+join public.rumah_tangga rt on rt.id = a.rumah_tangga_id
+where a.user_id in (
+  select user_id from public.anggota_rumah_tangga
+  group by user_id having count(*) > 1
+)
+order by u.email, a.bergabung_pada;
+```
+
+> Kalau di SQL Editor muncul pesan **"current transaction is aborted"**
+> setelah sebuah galat pada migrasi 6, ketik `rollback;` dan jalankan.
+> Itu hanya membersihkan transaksi yang sudah dibatalkan.
+
+Tabel di bawah ini adalah daftar semua file dari awal (untuk database baru
+yang kosong, jalankan 1 sampai 8 lalu uji).
+
 | Urutan | File | Fungsinya |
 | --- | --- | --- |
 | 1 | `migrations/20261218000001_tabel_rumah_tangga.sql` | Membuat 4 tabel dan langsung menyalakan RLS (terkunci sampai migrasi 2) |
@@ -21,7 +56,7 @@ berikutnya memakai hasil file sebelumnya.
 | 6 | `migrations/20261218000006_satu_rumah_tangga.sql` | Satu pengguna hanya boleh di satu rumah tangga (memeriksa data lama dulu; **gagal dengan pesan jelas** kalau ada yang dobel) |
 | 7 | `migrations/20261218000007_tabel_transaksi.sql` | Tabel `transaksi` + RLS + `GRANT` + penjaga kolom + batas 1.000 per rumah tangga + fungsi `daftar_pencatat` |
 | 8 | `migrations/20261218000008_ringkasan_kantong.sql` | Fungsi `ringkasan_kantong`: pemakaian harian/mingguan/bulanan per kantong, dihitung dengan jam **WIB** (bukan jam server) |
-| (cek) | `tests/uji_privasi.sql` | Uji otomatis 224 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
+| (cek) | `tests/uji_privasi.sql` | Uji otomatis 230 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
 
 > **Sudah menjalankan migrasi 1-5?** Jalankan migrasi **6**, **7**, lalu **8**, sebelum
 > memakai aplikasi Tahap 3. Kalau migrasi 6 berhenti dengan pesan

@@ -5,6 +5,13 @@
 -- Jalankan SETELAH migrasi 1-5. Aman dijalankan ulang.
 -- PENTING: jalankan file ini SEBELUM memakai versi aplikasi Tahap 3.
 --
+-- SEMUA ATAU TIDAK SAMA SEKALI: isi file ini dibungkus "begin; ... commit;"
+-- (satu transaksi database). Artinya kalau ada satu langkah yang gagal,
+-- terutama pemeriksaan data lama di langkah 1, SEMUA perubahan dibatalkan
+-- otomatis: tidak ada indeks yang terbuang dan tidak ada fungsi yang
+-- terganti setengah jalan. Kalau setelah galat Anda melihat pesan
+-- "current transaction is aborted", ketik dan jalankan:  rollback;
+--
 -- Aturan baru: satu akun hanya boleh menjadi anggota SATU rumah tangga.
 -- Alasannya: Tahap 3 menampilkan transaksi dan sisa limit per rumah
 -- tangga; kalau satu akun bisa ada di banyak rumah tangga, layar jadi
@@ -12,7 +19,7 @@
 -- menambah celah salah pakai. Akun yang dikeluarkan dari rumah tangga
 -- bebas membuat atau bergabung lagi.
 --
--- File ini melakukan 5 hal:
+-- File ini melakukan 5 hal (di dalam satu begin ... commit):
 --   1. MEMERIKSA data lama. Kalau ada akun yang sudah di lebih dari satu
 --      rumah tangga, file ini BERHENTI dengan pesan jelas dan TIDAK
 --      menghapus apa pun. Anda yang memutuskan data mana yang dibuang.
@@ -29,13 +36,18 @@
 -- =====================================================================
 
 
+begin;
+
+
 -- ---------------------------------------------------------------------
 -- 1. Periksa data lama (JANGAN menghapus apa pun otomatis)
 -- ---------------------------------------------------------------------
 -- Blok "do" = potongan program kecil yang dijalankan sekali. Kalau ada
 -- pengguna dengan lebih dari satu baris di anggota_rumah_tangga, kita
--- "raise exception" = hentikan file ini dan tampilkan pesan. Karena file
--- ini dijalankan sebagai satu kesatuan, tidak ada perubahan yang tersisa.
+-- "raise exception" = hentikan file ini dan tampilkan pesan. Karena seluruh
+-- file dibungkus begin ... commit, galat di sini membatalkan SEMUANYA:
+-- langkah 3 (membuang indeks lama) dan langkah 4-5 (mengganti fungsi) tidak
+-- akan berjalan, dan tidak ada perubahan yang tersisa.
 do $periksa$
 declare
   v_jumlah integer;
@@ -80,7 +92,8 @@ $periksa$;
 -- sama masuk DUA KALI ke rumah tangga yang SAMA. Indeks unik ini lebih
 -- ketat: satu user_id hanya boleh muncul sekali di seluruh tabel.
 -- (Kalau di antara pemeriksaan di atas dan baris ini ada yang bergabung
--- sampai dobel, perintah ini gagal dengan sendirinya: tetap aman.)
+-- sampai dobel, perintah ini gagal dengan sendirinya, dan karena ada
+-- begin ... commit, perubahan lain di file ini ikut dibatalkan: tetap aman.)
 create unique index if not exists anggota_satu_rumah_tangga
   on public.anggota_rumah_tangga (user_id);
 
@@ -266,3 +279,5 @@ $$;
 
 revoke all on function public.gabung_dengan_kode(text) from public, anon;
 grant execute on function public.gabung_dengan_kode(text) to authenticated;
+
+commit;
