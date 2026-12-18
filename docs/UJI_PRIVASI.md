@@ -19,15 +19,15 @@ Ada tiga bagian. Lakukan **A (otomatis)** dulu; **B (manual)** dan **C
 
 ## A. Uji otomatis (SQL)
 
-Syarat: migrasi 1 sampai 7 sudah dijalankan (lihat `supabase/README.md`).
+Syarat: migrasi 1 sampai 8 sudah dijalankan (lihat `supabase/README.md`).
 
 1. Supabase → **SQL Editor** → **New query**.
 2. Tempel seluruh isi `supabase/tests/uji_privasi.sql` → **Run**.
 3. Hasilnya muncul sebagai **pesan error** (ini disengaja, supaya semua data
    uji dibatalkan dan database Anda tetap bersih). Baca baris pertamanya:
 
-   - `SEMUA 202 UJI LULUS` → **lulus**.
-   - `ADA n DARI 202 UJI GAGAL` → ada yang bermasalah. Cari baris yang
+   - `SEMUA 224 UJI LULUS` → **lulus**.
+   - `ADA n DARI 224 UJI GAGAL` → ada yang bermasalah. Cari baris yang
      diawali `[GAGAL]`; kirimkan kepada saya.
 
 Skrip ini membuat 7 pengguna palsu (baris sementara di `auth.users`) lalu
@@ -59,6 +59,13 @@ Isi uji, ringkas:
   berlaku (termasuk saat menambah banyak sekaligus); menghapus kantong ikut
   menghapus transaksinya; `daftar_pencatat` hanya untuk anggota dan hanya
   memberi bagian email sebelum "@"; tabel `auth.users` tetap tertutup.
+- (Migrasi 8) Ringkasan pemakaian dan zona waktu WIB: harian/mingguan/bulanan
+  dihitung dengan jam Jakarta (bukan UTC); transaksi tepat sebelum dan sesudah
+  tengah malam WIB jatuh ke hari yang benar (16.59.59 UTC vs 17.00.00 UTC);
+  minggu dimulai **Senin**, termasuk minggu yang melintasi pergantian bulan dan
+  tahun; tanggal masa depan tidak ikut dihitung; orang luar, `anon`, akun anonim,
+  dan anggota yang dikeluarkan ditolak; fungsi ringkasan **bukan** `SECURITY
+  DEFINER` dan hanya ada dua fungsi ringkasan.
 - (Migrasi 4-5) Batas: 50 kantong, 5 kode
   aktif; orang luar tidak bisa mengetahui jumlah kantong rumah tangga lain.
 - (Migrasi 4) Akun anonim ditolak; nama dengan karakter tak terlihat ditolak.
@@ -182,6 +189,42 @@ Kalau ingin mencobanya sendiri di aplikasi, Anda butuh **5 akun**
    **Allow anonymous sign-ins** harus **mati**. (Kalau menyala, fungsi di
    database tetap menolak akun anonim, tetapi lebih baik dimatikan.)
 
+### B5. Transaksi, dashboard, dan limit (migrasi 7-8)
+
+Memakai tiga akun yang sama: **A** dan **B** satu rumah tangga (`Keluarga A`,
+dengan kantong contoh), **C** di `Keluarga C` (juga dengan kantong contoh).
+Masuk ke ketiganya di browser terpisah.
+
+| # | Lakukan | Hasil yang benar |
+| --- | --- | --- |
+| 1 | A: Beranda → **Catat pengeluaran**. Kantong `Makan dan belanja dapur`, jumlah `10000`, catatan `Warung Bu Tini`, tanggal dibiarkan. | "Transaksi Rp10.000 dicatat." Muncul di **Transaksi terbaru** dengan tulisan "dicatat oleh **(bagian email A sebelum @)** (Anda)". Tanggal bawaan di formulir = **tanggal hari ini di Jakarta**. |
+| 2 | B: segarkan Beranda. | B melihat transaksi tadi, bertuliskan "dicatat oleh (nama A)" **tanpa** "(Anda)". Hanya bagian sebelum `@` yang tampil, bukan email lengkap. |
+| 3 | C: segarkan Beranda. | C **tidak** melihat transaksi itu, dan pemakaian kantong C tetap Rp0. |
+| 4 | B: pada transaksi milik A, buka **Ubah atau hapus**, ganti jumlah jadi `12000` → **Simpan perubahan**. | Berhasil (semua anggota boleh mengubah). Tulisan "dicatat oleh" tetap nama **A**, tidak berubah jadi B. |
+| 5 | A: catat lagi `Makan dan belanja dapur` sebesar `30000` (jadi total hari ini Rp42.000 dari limit harian Rp45.000). | Kartu Makan: baris **Harian** berwarna **kuning**, lencana **"Mendekati limit · harian"** (≥ 90%). Baris Mingguan/Bulanan tetap hijau. |
+| 6 | A: catat `5000` lagi (total Rp47.000). | Lencana **merah "Melebihi limit · harian"**; tertulis "Lebih Rp2.000 dari limit". Bulanan masih hijau. |
+| 7 | Lihat kantong `Sewa/kontrakan`. | Hanya baris **Bulanan** (bukan kantong variabel: tidak ada Harian/Mingguan). |
+| 8 | Coba catat jumlah `0`, jumlah `abc`, jumlah `2000000000`. | Masing-masing ditolak dengan pesan Indonesia; isian formulir tidak hilang. |
+| 9 | Coba kolom tanggal diisi tanggal besok (di sebagian browser dibatasi otomatis). | Ditolak: "Tanggal tidak boleh di masa depan". |
+| 10 | A: **Kelola kantong** → ketuk `Makan dan belanja dapur` → buka bagian **Hapus kantong ini**. | Muncul kotak kuning: "kantong ini berisi N transaksi. Semuanya ikut terhapus permanen…". **Jangan** tekan konfirmasi kecuali ingin mencoba. |
+| 11 | A: **Undang anggota** → keluarkan B. B muat ulang Beranda. | B diarahkan ke **Selamat datang**; tidak ada transaksi `Keluarga A` yang terlihat. Di Beranda A, transaksi buatan B (kalau ada) tetap, bertuliskan **"mantan anggota"**. |
+| 12 | C: buka `…/?rt=ID_RUMAH_TANGGA_A` (id dari uji B1). | Tetap menampilkan `Keluarga C`; transaksi A tidak terlihat. |
+
+**Catatan zona waktu (WIB).** Periode "hari ini", "minggu ini" (mulai Senin),
+dan "bulan ini" dihitung dengan jam **Jakarta**, bukan jam server (UTC).
+Contohnya: pukul **00.30 WIB** tanggal 1 Januari = pukul 17.30 UTC tanggal 31
+Desember. Pada jam itu Beranda **harus** sudah menganggapnya hari/bulan/tahun
+baru. Anda bisa melihatnya sendiri kalau mencatat pengeluaran antara pukul
+**00.00–06.59 WIB**: tanggal bawaan di formulir dan pemakaian "Harian"
+berpindah ke hari WIB yang baru, padahal di UTC masih kemarin. Bagian A sudah
+menguji ini dengan jam palsu (16.59.59 UTC vs 17.00.00 UTC, pergantian
+minggu, bulan, dan tahun).
+
+**Batas 1.000 transaksi per rumah tangga** diuji otomatis di bagian A
+(mencatat 1.000 transaksi lewat layar tidak praktis). Setelah penuh,
+formulir **Catat pengeluaran** diganti pesan batas; menghapus satu transaksi
+membuka satu tempat lagi.
+
 ---
 
 ## C. Uji pengunjung tanpa login
@@ -213,13 +256,17 @@ Kalau ingin mencobanya sendiri di aplikasi, Anda butuh **5 akun**
 
 | Pemeriksaan | Lulus bila |
 | --- | --- |
-| A. Uji otomatis | `SEMUA 202 UJI LULUS` |
+| A. Uji otomatis | `SEMUA 224 UJI LULUS` |
 | B1 langkah 7-10 | Tidak pernah terlihat data rumah tangga lain |
 | B2 langkah 3-5 | Tidak ada tombol "Buat / gabung rumah tangga lain"; `/mulai` hanya menjelaskan |
 | B2 langkah 8 | "Kode ini sudah dipakai" |
 | B2 langkah 9 | "Kode ini sudah kedaluwarsa" |
 | B3 / A | "Rumah tangga ini sudah penuh" |
 | B4 langkah 2-3 | Anggota yang dikeluarkan tidak melihat rumah tangga itu lagi, dan boleh membuat/bergabung lagi |
+| B5 langkah 1-4 | Transaksi A terlihat oleh B (dengan nama A), tidak terlihat oleh C; B boleh mengubah, pencatat tidak berubah |
+| B5 langkah 5-7 | ≥ 90% kuning "Mendekati limit"; ≥ 100% merah "Melebihi limit" dengan periode pemicunya; kantong non-variabel hanya Bulanan |
+| B5 langkah 8-9 | Jumlah ≤ 0 / bukan angka / > Rp1 miliar dan tanggal masa depan ditolak |
+| B5 langkah 10-11 | Peringatan hapus kantong menyebut jumlah transaksi; anggota yang dikeluarkan tidak melihat apa pun |
 | B4 langkah 5 | Setelah 10 kode salah: "Terlalu banyak kode yang salah" |
 | C | Tanpa login: diarahkan ke Masuk; API menolak membaca |
 

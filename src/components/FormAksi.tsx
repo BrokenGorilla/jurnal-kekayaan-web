@@ -1,7 +1,7 @@
 "use client";
 
-// Formulir serbaguna untuk semua aksi di Tahap 2 (buat rumah tangga, gabung,
-// tambah/ubah/hapus kantong, buat kode undangan, dst).
+// Formulir serbaguna untuk semua aksi (buat rumah tangga, gabung,
+// tambah/ubah/hapus kantong dan transaksi, buat kode undangan, dst).
 // "use client" = berjalan di browser agar bisa menampilkan pesan galat dan
 // status "Memproses..." tanpa memuat ulang halaman.
 //
@@ -15,8 +15,17 @@ import { kelasInput, kelasTombol } from "@/components/gaya";
 export type FieldForm = {
   name: string;
   label: string;
-  // "teks" = huruf bebas, "angka" = papan ketik angka, "centang" = kotak centang.
-  tipe?: "teks" | "angka" | "centang";
+  // "teks" = huruf bebas, "angka" = papan ketik angka, "centang" = kotak
+  // centang, "pilihan" = daftar pilihan (lihat `opsi`), "tanggal" = pemilih
+  // tanggal bawaan HP/browser.
+  tipe?: "teks" | "angka" | "centang" | "pilihan" | "tanggal";
+  // Isi daftar untuk tipe "pilihan".
+  opsi?: { nilai: string; label: string }[];
+  // Wajib diisi? Bawaannya wajib; isi false untuk isian opsional.
+  wajib?: boolean;
+  // Batas tanggal terkecil/terbesar untuk tipe "tanggal" (bentuk 2026-12-19).
+  tanggalMin?: string;
+  tanggalMaks?: string;
   placeholder?: string;
   petunjuk?: string;
   maxLength?: number;
@@ -82,6 +91,55 @@ export default function FormAksi({
           );
         }
 
+        if (f.tipe === "pilihan") {
+          return (
+            <div key={f.name}>
+              <label htmlFor={id} className="mb-1 block text-sm font-medium">
+                {f.label}
+              </label>
+              <select
+                id={id}
+                name={f.name}
+                required={f.wajib ?? true}
+                defaultValue={state.nilai?.[f.name] ?? f.defaultValue ?? ""}
+                className={kelasInput}
+              >
+                {(f.opsi ?? []).map((o) => (
+                  <option key={o.nilai} value={o.nilai}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              {f.petunjuk && (
+                <p className="mt-1 text-xs text-slate-500">{f.petunjuk}</p>
+              )}
+            </div>
+          );
+        }
+
+        if (f.tipe === "tanggal") {
+          return (
+            <div key={f.name}>
+              <label htmlFor={id} className="mb-1 block text-sm font-medium">
+                {f.label}
+              </label>
+              <input
+                id={id}
+                name={f.name}
+                type="date"
+                min={f.tanggalMin}
+                max={f.tanggalMaks}
+                required={f.wajib ?? true}
+                defaultValue={state.nilai?.[f.name] ?? f.defaultValue}
+                className={kelasInput}
+              />
+              {f.petunjuk && (
+                <p className="mt-1 text-xs text-slate-500">{f.petunjuk}</p>
+              )}
+            </div>
+          );
+        }
+
         return (
           <div key={f.name}>
             <label htmlFor={id} className="mb-1 block text-sm font-medium">
@@ -97,7 +155,7 @@ export default function FormAksi({
               spellCheck={false}
               maxLength={f.maxLength}
               placeholder={f.placeholder}
-              required
+              required={f.wajib ?? true}
               defaultValue={state.nilai?.[f.name] ?? f.defaultValue}
               className={kelasInput}
             />

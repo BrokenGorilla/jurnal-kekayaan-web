@@ -1,5 +1,5 @@
 -- =====================================================================
--- UJI PRIVASI OTOMATIS (jalankan SETELAH migrasi 1 sampai 7)
+-- UJI PRIVASI OTOMATIS (jalankan SETELAH migrasi 1 sampai 8)
 -- =====================================================================
 -- Cara memakai: SQL Editor -> New query -> tempel SELURUH isi file ini
 -- -> Run.
@@ -69,6 +69,16 @@ as $$
                 p_rt, p_kantong, p_jumlah, p_catatan, p_tanggal);
 $$;
 
+-- sql_ringkas(): perintah membaca ringkasan satu kantong pada "waktu acuan"
+-- tertentu. Hasil: hari_ini|awal_minggu|awal_bulan|harian|mingguan|bulanan.
+create or replace function pg_temp.sql_ringkas(p_rt uuid, p_kantong uuid, p_waktu text)
+returns text
+language sql
+as $$
+  select format('select h.hari_ini::text || ''|'' || h.awal_minggu::text || ''|'' || h.awal_bulan::text || ''|'' || h.terpakai_harian || ''|'' || h.terpakai_mingguan || ''|'' || h.terpakai_bulanan from private.hitung_ringkasan(%L, %L::timestamptz) h where h.kantong_id = %L',
+                p_rt, p_waktu, p_kantong);
+$$;
+
 -- baris(): satu baris laporan.
 create or replace function pg_temp.baris(p_ok boolean, p_judul text, p_hasil text)
 returns text
@@ -116,6 +126,10 @@ declare
   v_t1 uuid;       -- transaksi uji milik A
   v_tb uuid;       -- transaksi uji milik B
   v_total_a integer;
+  v_rt_e uuid;     -- rumah tangga milik E (untuk uji periode)
+  v_k1 uuid;
+  v_k2 uuid;
+  v_k3 uuid;
 begin
   -- ---------- Persiapan (dijalankan sebagai admin database) ----------
   insert into auth.users (id, email) values
@@ -814,8 +828,119 @@ begin
   r := pg_temp.coba(v_c, 'authenticated', format('select count(*)::text from public.daftar_pencatat(%L)', v_rt_b));
   v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'C yang dikeluarkan tidak bisa lagi memanggil daftar_pencatat rumah tangga B', r);
 
+
   -- =================================================================
-  v_lap := v_lap || E'\n== 8. Akun pembuat dihapus ==\n';
+  v_lap := v_lap || E'\n== 8. Ringkasan pemakaian & periode WIB (migrasi 8) ==\n';
+  -- =================================================================
+  -- Memakai rumah tangga milik E (kosong) dengan 3 kantong uji, dan TANGGAL
+  -- TETAP di masa lalu supaya hasilnya pasti. Tiap kasus berpura-pura bahwa
+  -- "sekarang" adalah waktu tertentu (parameter kedua private.hitung_ringkasan).
+  -- Kalender 2026: 1 Maret 2026 = hari MINGGU; 2 Maret = Senin; 1 Januari 2026 = Kamis.
+  select id into v_rt_e from public.rumah_tangga where nama = 'Keluarga E';
+  insert into public.kantong (rumah_tangga_id, nama, limit_bulanan, variabel, urutan) values
+    (v_rt_e, 'Uji pekan', 3000000, true, 1),
+    (v_rt_e, 'Uji tahun', 3000000, true, 2),
+    (v_rt_e, 'Tanpa transaksi', 500000, false, 3);
+  select id into v_k1 from public.kantong where rumah_tangga_id = v_rt_e and nama = 'Uji pekan';
+  select id into v_k2 from public.kantong where rumah_tangga_id = v_rt_e and nama = 'Uji tahun';
+  select id into v_k3 from public.kantong where rumah_tangga_id = v_rt_e and nama = 'Tanpa transaksi';
+
+  -- Kantong "Uji pekan": sekitar pergantian pekan DAN bulan (Feb -> Mar 2026).
+  --   22 Feb (Min) 100 | 23 Feb (Sen) 2.000 | 28 Feb (Sab) 30.000
+  --   1 Mar (Min) 400.000 | 2 Mar (Sen) 5.000.000
+  r := '';
+  for v_i in 1..5 loop
+    r := pg_temp.coba(v_e, 'authenticated', pg_temp.sql_tambah(v_rt_e, v_k1,
+           (array['100','2000','30000','400000','5000000'])[v_i], null,
+           (array[date '2026-02-22', date '2026-02-23', date '2026-02-28', date '2026-03-01', date '2026-03-02'])[v_i]));
+    if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (transaksi uji pekan %): %', v_i, r; end if;
+  end loop;
+  -- Kantong "Uji tahun": pergantian tahun (Des 2025 -> Jan 2026).
+  --   29 Des (Sen) 300 | 31 Des (Rab) 1.000 | 1 Jan (Kam) 20.000
+  for v_i in 1..3 loop
+    r := pg_temp.coba(v_e, 'authenticated', pg_temp.sql_tambah(v_rt_e, v_k2,
+           (array['300','1000','20000'])[v_i], null,
+           (array[date '2025-12-29', date '2025-12-31', date '2026-01-01'])[v_i]));
+    if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (transaksi uji tahun %): %', v_i, r; end if;
+  end loop;
+
+  -- Format hasil: hari_ini|awal_minggu|awal_bulan|harian|mingguan|bulanan
+  r := pg_temp.coba(v_e, 'authenticated', pg_temp.sql_ringkas(v_rt_e, v_k1, '2026-03-01 23:59:59+07'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2026-03-01|2026-02-23|2026-03-01|400000|432000|400000',
+    'Minggu 23.59.59 WIB: masih hari Minggu; pekan dimulai Senin 23 Feb (lintas bulan); bulan baru mulai 1 Mar', r);
+
+  r := pg_temp.coba(v_e, 'authenticated', pg_temp.sql_ringkas(v_rt_e, v_k1, '2026-03-02 00:00:00+07'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2026-03-02|2026-03-02|2026-03-01|5000000|5000000|5400000',
+    'Senin 00.00.00 WIB: hari dan pekan baru dimulai (transaksi Minggu keluar dari harian dan mingguan, tetap di bulanan)', r);
+
+  -- Jebakan UTC: Senin 00.30 WIB = Minggu 17.30 UTC. Penghitungan memakai tanggal UTC akan salah hari.
+  r := pg_temp.coba(v_e, 'authenticated', pg_temp.sql_ringkas(v_rt_e, v_k1, '2026-03-01 17:30:00+00'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2026-03-02|2026-03-02|2026-03-01|5000000|5000000|5400000',
+    'Jebakan UTC: Minggu 17.30 UTC sudah SENIN 00.30 WIB, dan dihitung sebagai Senin', r);
+
+  r := pg_temp.coba(v_e, 'authenticated', pg_temp.sql_ringkas(v_rt_e, v_k1, '2026-03-01 16:59:59+00'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2026-03-01|2026-02-23|2026-03-01|400000|432000|400000',
+    'Satu detik sebelum tengah malam WIB (16.59.59 UTC) masih Minggu', r);
+
+  r := pg_temp.coba(v_e, 'authenticated', pg_temp.sql_ringkas(v_rt_e, v_k1, '2026-02-28 23:59:59+07'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2026-02-28|2026-02-23|2026-02-01|30000|32000|32100',
+    'Sabtu 28 Feb 23.59.59 WIB: transaksi hari-hari setelahnya tidak ikut terhitung', r);
+
+  r := pg_temp.coba(v_e, 'authenticated', pg_temp.sql_ringkas(v_rt_e, v_k2, '2025-12-31 17:00:00+00'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2026-01-01|2025-12-29|2026-01-01|20000|21300|20000',
+    'Pergantian tahun: 31 Des 17.00 UTC = 1 Jan 00.00 WIB; bulan Januari baru, pekan masih dari Senin 29 Des', r);
+
+  r := pg_temp.coba(v_e, 'authenticated', pg_temp.sql_ringkas(v_rt_e, v_k2, '2025-12-31 16:59:59+00'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2025-12-31|2025-12-29|2025-12-01|1000|1300|1300',
+    'Satu detik sebelum pergantian tahun WIB: masih 31 Des, transaksi 1 Jan belum dihitung', r);
+
+  r := pg_temp.coba(v_e, 'authenticated', pg_temp.sql_ringkas(v_rt_e, v_k3, '2026-03-02 00:00:00+07'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2026-03-02|2026-03-02|2026-03-01|0|0|0',
+    'Kantong tanpa transaksi tetap muncul dengan hitungan 0 (bukan hilang)', r);
+
+  r := pg_temp.coba(v_e, 'authenticated', format('select count(*)::text from private.hitung_ringkasan(%L, now())', v_rt_e));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:3', 'Ada tepat satu baris per kantong (3)', r);
+
+  -- Fungsi publik memakai jam database. Transaksi bertanggal "hari ini menurut WIB"
+  -- (yang bisa saja sudah berbeda dari tanggal UTC) harus langsung terhitung.
+  r := pg_temp.coba(v_e, 'authenticated', format('select count(*)::text from public.ringkasan_kantong(%L) where terpakai_bulanan > 0', v_rt_e));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'ringkasan_kantong (jam sekarang): data uji bertanggal lampau tidak terhitung di bulan ini', r);
+  r := pg_temp.coba(v_e, 'authenticated', pg_temp.sql_tambah(v_rt_e, v_k1, '777', 'hari ini WIB', v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 3) = 'OK:', 'Transaksi bertanggal hari ini (WIB) diterima', r);
+  r := pg_temp.coba(v_e, 'authenticated', format($q$
+    select h.hari_ini::text || '|' || h.terpakai_harian || '|' || h.terpakai_mingguan || '|' || h.terpakai_bulanan
+    from public.ringkasan_kantong(%L) h where h.kantong_id = %L$q$, v_rt_e, v_k1));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:' || v_hari::text || '|777|777|777',
+    'ringkasan_kantong: "hari ini" = tanggal Jakarta (' || v_hari::text || '), dan transaksi hari ini terhitung di ketiga periode', r);
+
+  -- ---- Keamanan fungsi ringkasan
+  select count(*) into v_n from pg_proc p
+  where p.proname in ('ringkasan_kantong', 'hitung_ringkasan') and p.prosecdef;
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Fungsi ringkasan BUKAN security definer (RLS pemanggil tetap berlaku)', v_n::text);
+  select count(*) into v_n from pg_proc p
+  where p.proname in ('ringkasan_kantong', 'hitung_ringkasan');
+  v_lap := v_lap || pg_temp.baris(v_n = 2, 'Tepat dua fungsi ringkasan terpasang (publik dan private)', v_n::text);
+
+  r := pg_temp.coba(v_b, 'authenticated', format('select count(*)::text from public.ringkasan_kantong(%L)', v_rt_e));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'Orang luar tidak bisa meminta ringkasan rumah tangga lain', r);
+  r := pg_temp.coba(v_b, 'authenticated', format('select count(*)::text from private.hitung_ringkasan(%L, now())', v_rt_e));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'Versi private pun memeriksa keanggotaan', r);
+  r := pg_temp.coba(v_b, 'authenticated', format('select count(*)::text from public.ringkasan_kantong(%L)', gen_random_uuid()));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'Rumah tangga yang tak ada dijawab sama persis (tidak membocorkan keberadaan)', r);
+  r := pg_temp.coba(null, 'anon', format('select count(*)::text from public.ringkasan_kantong(%L)', v_rt_e));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon ditolak menjalankan ringkasan_kantong', r);
+  r := pg_temp.coba(null, 'anon', format('select count(*)::text from private.hitung_ringkasan(%L, now())', v_rt_e));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon tidak bisa menyentuh private.hitung_ringkasan', r);
+  r := pg_temp.coba(v_e, 'authenticated', format('select count(*)::text from public.ringkasan_kantong(%L)', v_rt_e),
+         format('{"sub":"%s","is_anonymous":true}', v_e));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:akun_anonim', 'Akun anonim ditolak menjalankan ringkasan_kantong', r);
+  r := pg_temp.coba(v_e, 'authenticated', format('select count(*)::text from public.ringkasan_kantong(%L)', v_rt_a));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'E tidak bisa meminta ringkasan rumah tangga A', r);
+  r := pg_temp.coba(v_c, 'authenticated', format('select count(*)::text from public.ringkasan_kantong(%L)', v_rt_b));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'C yang sudah dikeluarkan dari B tidak bisa meminta ringkasan B', r);
+
+  -- =================================================================
+  v_lap := v_lap || E'\n== 9. Akun pembuat dihapus ==\n';
   -- =================================================================
   select count(*) into v_total_a from public.transaksi where dicatat_oleh = v_a;
   v_lap := v_lap || pg_temp.baris(v_total_a > 0, 'Persiapan: A tercatat sebagai pencatat beberapa transaksi', v_total_a::text);

@@ -27,6 +27,38 @@ export function formatKode(kode: string): string {
   return kode.match(/.{1,4}/g)?.join("-") ?? kode;
 }
 
+// Tanggal kalender "2026-12-19" -> "19 Des 2026". Tanggal ini TIDAK punya
+// jam, jadi dibaca sebagai UTC lalu ditampilkan sebagai UTC: hasilnya tidak
+// akan pernah bergeser sehari karena zona waktu.
+export function formatTanggal(tanggal: string): string {
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${tanggal}T00:00:00Z`));
+}
+
+// Seperti formatTanggal, dengan nama hari: "Sabtu, 19 Des 2026".
+export function formatTanggalHari(tanggal: string): string {
+  return new Intl.DateTimeFormat("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${tanggal}T00:00:00Z`));
+}
+
+// Nama bulan dan tahun: "2026-12-01" -> "Desember 2026".
+export function formatBulan(tanggal: string): string {
+  return new Intl.DateTimeFormat("id-ID", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${tanggal}T00:00:00Z`));
+}
+
 // Tanggal-jam dalam zona waktu Jakarta, mis. "25 Des 2026, 14.30".
 export function formatTanggalJam(iso: string): string {
   return new Intl.DateTimeFormat("id-ID", {

@@ -2,11 +2,13 @@
 
 Dasbor budget keluarga per kantong (**demo, memakai data karangan**).
 
-Status: **Tahap 2** — rumah tangga (buat baru atau gabung dengan kode
-undangan), kantong anggaran beserta limitnya, dan database Supabase yang
-dijaga RLS. Sebelumnya (Tahap 1): kerangka aplikasi, daftar/masuk dengan
-email + kata sandi, dan tombol keluar. Transaksi dan dashboard menyusul di
-Tahap 3.
+Status: **Tahap 3** — pencatatan pengeluaran (transaksi manual) per kantong
+dan dashboard pemakaian: terpakai vs limit, bilah kemajuan, sisa, dan
+peringatan "mendekati/melebihi limit" untuk hari ini, minggu ini, dan bulan
+ini menurut waktu Jakarta (WIB). Satu pengguna kini hanya boleh punya satu
+rumah tangga. Sebelumnya: Tahap 2 (rumah tangga, kode undangan, kantong,
+database dijaga RLS) dan Tahap 1 (kerangka, daftar/masuk, keluar).
+Transaksi pribadi dan fitur lain menyusul di Tahap 4.
 
 Teknologi: Next.js (App Router, TypeScript), Tailwind CSS, Supabase, dan
 di-deploy ke Vercel. Tampilan mobile-first, bahasa Indonesia, mata uang Rupiah.
@@ -90,6 +92,10 @@ Perintah lain yang berguna:
       (satu pengguna = satu rumah tangga; **berhenti dengan pesan jelas**
       kalau masih ada akun di lebih dari satu rumah tangga, tanpa menghapus
       apa pun; lihat panduan di `docs/UJI_PRIVASI.md`)
+   7. `supabase/migrations/20261218000007_tabel_transaksi.sql`
+      (tabel transaksi + aturan keamanannya)
+   8. `supabase/migrations/20261218000008_ringkasan_kantong.sql`
+      (perhitungan pemakaian harian/mingguan/bulanan dengan jam WIB)
 
    Hasil yang benar tiap kali: `Success. No rows returned`. Penjelasan
    lengkap tiap file, cara memeriksa hasilnya, dan cara mengulang dari nol
@@ -145,21 +151,25 @@ src/
 │   │   ├── env.ts            Membaca URL & kunci Supabase (pesan error jelas bila kosong)
 │   │   ├── server.ts         Menyambung ke Supabase dari sisi server
 │   │   └── proxy.ts          Isi "satpam": segarkan login, arahkan tamu ke /masuk
-│   ├── konstanta.ts          Angka aturan: maks 4 anggota, panjang & karakter nama, batas limit/jumlah
+│   ├── konstanta.ts          Angka aturan: maks 4 anggota, panjang & karakter nama, batas limit/jumlah/transaksi
 │   ├── format.ts             Tulis/baca Rupiah ("Rp1.500.000"), format kode & tanggal
+│   ├── waktu.ts              "Hari ini" menurut Jakarta (WIB), bukan jam server
+│   ├── anggaran.ts           Status limit (aman / mendekati ≥90% / melebihi ≥100%) & periode kantong
 │   ├── aksi.ts               Tipe hasil formulir + penerjemah galat database ke bahasa Indonesia
 │   └── rumah-tangga.ts       Cek login + memuat daftar rumah tangga pengguna
 ├── app/
 │   ├── layout.tsx            Kerangka semua halaman (header + lebar ala ponsel)
 │   ├── globals.css           Warna dan gaya dasar
-│   ├── page.tsx              BERANDA: daftar kantong + limit, pemilih rumah tangga
+│   ├── page.tsx              BERANDA: formulir catat pengeluaran, kartu pemakaian kantong, 20 transaksi terbaru
 │   ├── masuk/page.tsx        Halaman Masuk
 │   ├── daftar/page.tsx       Halaman Daftar
 │   ├── mulai/
 │   │   ├── page.tsx          Pilihan: buat rumah tangga baru / gabung dengan kode
 │   │   └── actions.ts        Logika buat & gabung (memanggil fungsi database)
+│   ├── transaksi/
+│   │   └── actions.ts        Tambah, ubah, hapus transaksi (jalan di server)
 │   ├── kantong/
-│   │   ├── page.tsx          Kelola kantong: tambah, ubah, hapus, contoh kantong
+│   │   ├── page.tsx          Kelola kantong: tambah, ubah, hapus (dengan peringatan jumlah transaksi), contoh kantong
 │   │   └── actions.ts        Logika kantong (jalan di server)
 │   ├── undang/
 │   │   ├── page.tsx          Kode undangan (khusus pembuat rumah tangga)
@@ -170,17 +180,19 @@ src/
 └── components/
     ├── Header.tsx            Header + label "Mode demo: pakai data karangan"
     ├── AuthForm.tsx          Formulir Masuk dan Daftar
-    ├── FormAksi.tsx          Formulir serbaguna Tahap 2 (pesan galat/sukses, "Memproses...")
+    ├── FormAksi.tsx          Formulir serbaguna (teks, pilihan, tanggal; pesan galat/sukses, "Memproses...")
+    ├── KartuKantong.tsx      Kartu satu kantong: terpakai/limit, bilah, sisa, lencana peringatan
+    ├── BarisTransaksi.tsx    Satu transaksi + form ubah + konfirmasi hapus
     ├── PesanGalat.tsx        Kotak merah untuk galat satu halaman
     └── gaya.ts               Kelas Tailwind yang dipakai bersama
 
 supabase/
 ├── README.md                 Urutan menjalankan SQL + penjelasan + cara memeriksa
-├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 6)
-└── tests/uji_privasi.sql     Uji otomatis: 117 pemeriksaan privasi, kode undangan, satu-rumah-tangga
+├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 8)
+└── tests/uji_privasi.sql     Uji otomatis: 224 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB
 
 docs/
-└── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + dua akun)
+└── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + tiga akun)
 ```
 
 File konfigurasi di luar `src/`:
@@ -244,6 +256,63 @@ File konfigurasi di luar `src/`:
   (kode tidak hangus). Pengguna yang dikeluarkan boleh membuat/bergabung lagi.
   Alasannya: layar transaksi dan sisa limit selalu menunjuk satu rumah tangga
   yang jelas, dan Beranda tidak butuh pemilih rumah tangga lagi.
+### Keputusan teknis Tahap 3
+
+- **Transaksi** (`public.transaksi`, migrasi 7): uang `bigint` Rupiah, wajib
+  > 0 dan ≤ **Rp1.000.000.000** per transaksi (batas wajar agar salah ketik
+  seperti kelebihan nol tidak merusak angka; bisa dinaikkan lewat migrasi baru
+  bila perlu). Catatan ≤ 100 karakter, tanpa baris baru atau karakter tak
+  terlihat. Tanggal tidak boleh di masa depan menurut **WIB** dan tidak
+  sebelum 1 Jan 2000. Semua aturan ini dijaga di database, bukan hanya di form.
+- **Batas 1.000 transaksi per rumah tangga**: angka ini keputusan saya, bukan
+  aturan baku. Alasannya: keluarga yang mencatat ±10 transaksi per hari akan
+  mencapai 1.000 dalam ±3 bulan, cukup untuk uji dan demo, sementara satu
+  rumah tangga nakal tidak bisa memenuhi database. Sebelum Tahap 4 sebaiknya
+  ditinjau lagi (mis. arsip, atau batas per bulan). Penjaganya trigger yang
+  mengunci per rumah tangga, jadi dua permintaan serentak tidak bisa melewati
+  batas.
+- **Kantong dan transaksi harus satu rumah tangga**: kunci asing gabungan
+  `(kantong_id, rumah_tangga_id)`, jadi transaksi tidak mungkin menunjuk
+  kantong rumah tangga lain, bahkan jika aplikasi salah. Menghapus kantong ikut
+  menghapus transaksinya (`on delete cascade`); halaman Kelola kantong
+  memperingatkan jumlahnya lebih dulu.
+- **`dicatat_oleh` tidak bisa dipalsukan** (tiga lapis): (1) tidak ada izin
+  `GRANT` untuk menulis/mengubah kolom itu, (2) trigger memaksanya menjadi
+  pengguna yang login, (3) policy insert mensyaratkan nilainya = pengguna yang
+  login. Kolom `rumah_tangga_id`, `id`, dan `dibuat_pada` juga terkunci saat
+  diubah. Aplikasi tidak pernah mengirim `dicatat_oleh`.
+- **Siapa pencatatnya**: fungsi `daftar_pencatat` mengembalikan hanya bagian
+  email sebelum "@" dan hanya untuk anggota rumah tangga yang sama; tabel
+  `auth.users` tetap tertutup. Konsekuensinya sesama anggota bisa melihat
+  bagian depan email satu sama lain (sudah begitu sebelumnya bagi pembuat
+  lewat `daftar_anggota`). Bila pencatat sudah dikeluarkan, ditulis
+  "mantan anggota"; bila akunnya dihapus, "akun yang sudah dihapus".
+- **Siap untuk "transaksi pribadi" di Tahap 4** tanpa membangunnya sekarang:
+  cukup menambah kolom (mis. `pribadi boolean`) dan mengubah policy `select`
+  agar transaksi pribadi hanya terlihat oleh `dicatat_oleh`. Rencananya ada di
+  komentar migrasi 7.
+- **Zona waktu WIB**: server (Vercel) dan database berjalan dengan UTC, dan
+  00.00 WIB = 17.00 UTC hari sebelumnya, sehingga jam server membuat transaksi
+  tengah malam masuk hari yang salah. Karena itu "hari ini", awal minggu
+  (**Senin**), dan awal bulan dihitung di **satu fungsi database**
+  (`ringkasan_kantong`) dengan `Asia/Jakarta`; sisi aplikasi memakai
+  `Intl.DateTimeFormat` berzona Jakarta hanya untuk tanggal bawaan form.
+  `transaksi.tanggal` bertipe `date` (tanggal kalender), jadi perbandingannya
+  tidak terpengaruh zona waktu. Fungsi inti menerima "waktu acuan" sehingga
+  bisa diuji dengan jam palsu.
+- **Fungsi dan view aman**: `ringkasan_kantong` bukan `SECURITY DEFINER`
+  (berjalan dengan hak pemanggil, jadi RLS tetap berlaku) dan memeriksa
+  keanggotaan sendiri. Tidak ada view yang dibuat.
+- **Peringatan limit**: ≥ 90% = kuning "Mendekati limit"; **≥ 100% = merah
+  "Melebihi limit"** (tepat 100% sudah dianggap melebihi, sesuai permintaan).
+  Kantong variabel (Makan, Transportasi, Hiburan, atau yang dicentang
+  "variabel") menampilkan harian, mingguan, bulanan dan lencananya menyebut
+  periode pemicu; kantong biasa hanya bulanan.
+- **Satu rumah tangga per pengguna** (migrasi 6) sudah dijelaskan di Tahap 2
+  di atas; `?rt=` sengaja masih dipertahankan agar perubahan kecil.
+
+### Yang belum ada
+
 - **Belum ada** (tidak diminta di Tahap 2): keluar sendiri dari rumah tangga,
   menghapus/mengganti nama rumah tangga. Seorang anggota nakal masih bisa
   menghapus kantong (semua anggota memang boleh mengubah kantong); satu-satunya

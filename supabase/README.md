@@ -20,14 +20,15 @@ berikutnya memakai hasil file sebelumnya.
 | 5 | `migrations/20261218000005_kelola_anggota.sql` | Lihat daftar anggota, keluarkan anggota, pembuat baru otomatis |
 | 6 | `migrations/20261218000006_satu_rumah_tangga.sql` | Satu pengguna hanya boleh di satu rumah tangga (memeriksa data lama dulu; **gagal dengan pesan jelas** kalau ada yang dobel) |
 | 7 | `migrations/20261218000007_tabel_transaksi.sql` | Tabel `transaksi` + RLS + `GRANT` + penjaga kolom + batas 1.000 per rumah tangga + fungsi `daftar_pencatat` |
-| (cek) | `tests/uji_privasi.sql` | Uji otomatis 202 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
+| 8 | `migrations/20261218000008_ringkasan_kantong.sql` | Fungsi `ringkasan_kantong`: pemakaian harian/mingguan/bulanan per kantong, dihitung dengan jam **WIB** (bukan jam server) |
+| (cek) | `tests/uji_privasi.sql` | Uji otomatis 224 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
 
-> **Sudah menjalankan migrasi 1-5?** Jalankan migrasi **6** lalu **7**, sebelum
+> **Sudah menjalankan migrasi 1-5?** Jalankan migrasi **6**, **7**, lalu **8**, sebelum
 > memakai aplikasi Tahap 3. Kalau migrasi 6 berhenti dengan pesan
 > "MIGRASI 6 DIBATALKAN", ada akun yang masih di lebih dari satu rumah tangga;
 > ikuti bagian "Jika migrasi 6 gagal" di `docs/UJI_PRIVASI.md`.
 >
-> **Baru sampai migrasi 1-3?** Jalankan migrasi **4**, **5**, lalu **6** (boleh
+> **Baru sampai migrasi 1-3?** Jalankan migrasi **4**, **5**, **6**, **7**, lalu **8** (boleh
 > juga mengulang 1 dan 2; aman). **Jalankan semuanya SEBELUM memakai versi
 > aplikasi terbaru**, karena aplikasi membaca bentuk jawaban baru dari
 > `gabung_dengan_kode`. Migrasi 4 menghapus fungsi `gabung_dengan_kode` lama
@@ -120,6 +121,7 @@ fungsi di migrasi 3, yang memeriksa semuanya di dalam database):
 | Melihat daftar anggota | Email ada di tabel `auth.users` yang tidak boleh dibaca langsung; fungsi hanya memberikannya ke pembuat rumah tangga |
 | Nama pencatat transaksi | `daftar_pencatat`: hanya bagian email sebelum "@", hanya untuk anggota rumah tangga yang sama dengan pemanggil |
 | Mengeluarkan anggota | Hanya pembuat; tidak bisa mengeluarkan diri sendiri |
+| Ringkasan pemakaian kantong | `ringkasan_kantong` (migrasi 8): menghitung "hari ini / minggu ini / bulan ini" dengan jam WIB di satu tempat saja. Fungsinya **bukan** `SECURITY DEFINER`: ia berjalan dengan hak pemanggil, jadi RLS tetap berlaku, ditambah pemeriksaan keanggotaan di awal fungsi |
 
 ### Batas-batas (migrasi 4), supaya satu akun nakal tidak bisa membanjiri database
 
@@ -198,9 +200,9 @@ from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public' order by 1;
 ```
 
-7 fungsi (`buat_rumah_tangga`, `buat_kode_undangan`, `gabung_dengan_kode`,
+8 fungsi (`buat_rumah_tangga`, `buat_kode_undangan`, `gabung_dengan_kode`,
 `pakai_contoh_kantong`, `daftar_anggota`, `keluarkan_anggota`,
-`daftar_pencatat`);
+`daftar_pencatat`, `ringkasan_kantong`);
 `anon_bisa_jalankan` harus `false` semua.
 
 **e. Apakah skema `private` tidak terbuka ke API?** Di dashboard:
@@ -224,14 +226,15 @@ drop function if exists public.pakai_contoh_kantong(uuid);
 drop function if exists public.daftar_anggota(uuid);
 drop function if exists public.keluarkan_anggota(uuid, uuid);
 drop function if exists public.daftar_pencatat(uuid);
+drop function if exists public.ringkasan_kantong(uuid);
 drop schema if exists private cascade;
 ```
 
-Lalu jalankan lagi migrasi 1 sampai 7 berurutan.
+Lalu jalankan lagi migrasi 1 sampai 8 berurutan.
 
 ## 6. Kalau aplikasi bilang "Database belum siap"
 
-- Pastikan migrasi 1 sampai 7 sudah dijalankan **berurutan** tanpa error.
+- Pastikan migrasi 1 sampai 8 sudah dijalankan **berurutan** tanpa error.
 - Kalau fungsi/tabel baru dibuat tetapi API belum mengenalinya (pesan
   seperti *"could not find the function ... in the schema cache"*), jalankan
   ini untuk memuat ulang daftar API (saya tidak sepenuhnya yakin ini

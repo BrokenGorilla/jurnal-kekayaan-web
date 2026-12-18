@@ -78,6 +78,19 @@ export default async function KelolaKantong({
     .order("dibuat_pada", { ascending: true });
   const kantong = (data ?? []) as Kantong[];
 
+  // Berapa transaksi di tiap kantong? Dipakai untuk peringatan sebelum menghapus,
+  // karena menghapus kantong IKUT MENGHAPUS transaksinya. Satu rumah tangga
+  // paling banyak punya 1.000 transaksi (batas di database), sama dengan batas
+  // baris bawaan Supabase, jadi daftar ini tidak terpotong.
+  const { data: dataTransaksi, error: galatTransaksi } = await supabase
+    .from("transaksi")
+    .select("kantong_id")
+    .eq("rumah_tangga_id", aktif.id);
+  const jumlahTransaksi = new Map<string, number>();
+  for (const t of (dataTransaksi ?? []) as { kantong_id: string }[]) {
+    jumlahTransaksi.set(t.kantong_id, (jumlahTransaksi.get(t.kantong_id) ?? 0) + 1);
+  }
+
   return (
     <section className="space-y-6">
       <div>
@@ -149,6 +162,29 @@ export default async function KelolaKantong({
                     Hapus kantong ini
                   </summary>
                   <div className="mt-3 space-y-3">
+                    {galatTransaksi ? (
+                      <p
+                        role="alert"
+                        className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
+                      >
+                        Peringatan: semua transaksi di kantong ini ikut
+                        terhapus permanen. (Jumlahnya gagal dimuat.)
+                      </p>
+                    ) : (jumlahTransaksi.get(k.id) ?? 0) > 0 ? (
+                      <p
+                        role="alert"
+                        className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
+                      >
+                        Peringatan: kantong ini berisi{" "}
+                        {jumlahTransaksi.get(k.id)} transaksi. Semuanya ikut
+                        terhapus permanen, dan angka pemakaian di Beranda ikut
+                        berkurang.
+                      </p>
+                    ) : (
+                      <p className="text-sm text-slate-600">
+                        Kantong ini belum punya transaksi.
+                      </p>
+                    )}
                     <p className="text-sm text-slate-600">
                       Kantong “{k.nama}” akan dihapus dan tidak bisa
                       dikembalikan. Yakin?
