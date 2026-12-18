@@ -2,12 +2,29 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { keluar } from "@/app/auth/actions";
 import { pakaiContohKantong } from "@/app/kantong/actions";
+import { tambahTransaksi } from "@/app/transaksi/actions";
+import BarisTransaksi, {
+  isianTransaksi,
+  type DataTransaksi,
+} from "@/components/BarisTransaksi";
 import FormAksi from "@/components/FormAksi";
+import KartuKantong, { type DataKantong } from "@/components/KartuKantong";
 import PesanGalat from "@/components/PesanGalat";
 import { kelasKartu, kelasTautanTombol, kelasTombol } from "@/components/gaya";
-import { formatRupiah } from "@/lib/format";
-import { MAKS_ANGGOTA } from "@/lib/konstanta";
+import { susunPeriode } from "@/lib/anggaran";
+import {
+  formatBulan,
+  formatRupiah,
+  formatTanggal,
+  formatTanggalHari,
+} from "@/lib/format";
+import {
+  JUMLAH_TRANSAKSI_TAMPIL,
+  MAKS_ANGGOTA,
+  MAKS_TRANSAKSI,
+} from "@/lib/konstanta";
 import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
+import { hariIniWib } from "@/lib/waktu";
 
 type Kantong = {
   id: string;
@@ -18,11 +35,31 @@ type Kantong = {
   variabel: boolean;
 };
 
-// Beranda (hanya untuk yang sudah login): daftar kantong beserta limitnya.
-// Transaksi dan dashboard dikerjakan di Tahap 3.
+// Satu baris hasil fungsi database ringkasan_kantong (migrasi 8).
+type Ringkasan = {
+  kantong_id: string;
+  hari_ini: string;
+  awal_minggu: string;
+  awal_bulan: string;
+  terpakai_harian: number;
+  terpakai_mingguan: number;
+  terpakai_bulanan: number;
+};
+
+type BarisTransaksiDb = {
+  id: string;
+  kantong_id: string;
+  jumlah: number;
+  catatan: string | null;
+  tanggal: string;
+  dicatat_oleh: string | null;
+};
+
+// Beranda (hanya untuk yang sudah login): pemakaian tiap kantong terhadap
+// limitnya, formulir catat pengeluaran, dan 20 transaksi terbaru.
 export default async function Beranda({ searchParams }: PageProps<"/">) {
   const konteks = await muatKonteks(ambilRt(await searchParams));
-  const { supabase, user, daftar, aktif, galat } = konteks;
+  const { supabase, user, aktif, galat } = konteks;
 
   if (galat) {
     return (
@@ -35,7 +72,17 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
   // Belum punya rumah tangga: arahkan ke pilihan "buat baru / gabung".
   if (!aktif) redirect("/mulai");
 
-  const [kantongHasil, anggotaHasil] = await Promise.all([
+  // "Hari ini" menurut Jakarta (WIB), bukan jam server (UTC).
+  const hariIni = hariIniWib();
+
+  const [
+    kantongHasil,
+    anggotaHasil,
+    ringkasanHasil,
+    transaksiHasil,
+    jumlahTransaksiHasil,
+    pencatatHasil,
+  ] = await Promise.all([
     supabase
       .from("kantong")
       .select("id, nama, limit_bulanan, limit_harian, limit_mingguan, variabel")
@@ -46,12 +93,82 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
       .from("anggota_rumah_tangga")
       .select("user_id", { count: "exact", head: true })
       .eq("rumah_tangga_id", aktif.id),
+    // Periode harian/mingguan/bulanan dihitung di database (zona WIB).
+    supabase.rpc("ringkasan_kantong", { p_rumah_tangga_id: aktif.id }),
+    supabase
+      .from("transaksi")
+      .select("id, kantong_id, jumlah, catatan, tanggal, dicatat_oleh")
+      .eq("rumah_tangga_id", aktif.id)
+      .order("tanggal", { ascending: false })
+      .order("dibuat_pada", { ascending: false })
+      .limit(JUMLAH_TRANSAKSI_TAMPIL),
+    supabase
+      .from("transaksi")
+      .select("id", { count: "exact", head: true })
+      .eq("rumah_tangga_id", aktif.id),
+    // Nama pencatat: bagian email sebelum "@", hanya anggota rumah tangga ini.
+    supabase.rpc("daftar_pencatat", { p_rumah_tangga_id: aktif.id }),
   ]);
 
   const kantong = (kantongHasil.data ?? []) as Kantong[];
   const jumlahAnggota = anggotaHasil.count ?? 1;
-  const totalBulanan = kantong.reduce((jumlah, k) => jumlah + k.limit_bulanan, 0);
   const adaGalatBaca = Boolean(kantongHasil.error);
+  const ringkasan = (ringkasanHasil.data ?? []) as Ringkasan[];
+  const adaRingkasan = !ringkasanHasil.error && ringkasan.length > 0;
+  const ringkasanPerKantong = new Map(ringkasan.map((r) => [r.kantong_id, r]));
+
+  const totalLimit = kantong.reduce((jumlah, k) => jumlah + k.limit_bulanan, 0);
+  const totalTerpakai = ringkasan.reduce(
+    (jumlah, r) => jumlah + r.terpakai_bulanan,
+    0,
+  );
+
+  // Kartu kantong: gabungan data kantong + hasil ringkasan.
+  const kartu: DataKantong[] = kantong.map((k) => {
+    const r = ringkasanPerKantong.get(k.id);
+    return {
+      id: k.id,
+      nama: k.nama,
+      variabel: k.variabel,
+      periode: susunPeriode({
+        variabel: k.variabel,
+        limit_bulanan: k.limit_bulanan,
+        limit_harian: k.limit_harian,
+        limit_mingguan: k.limit_mingguan,
+        terpakai_harian: r?.terpakai_harian ?? 0,
+        terpakai_mingguan: r?.terpakai_mingguan ?? 0,
+        terpakai_bulanan: r?.terpakai_bulanan ?? 0,
+      }),
+    };
+  });
+
+  // Nama pencatat per id pengguna.
+  const namaPencatat = new Map<string, string>(
+    ((pencatatHasil.data ?? []) as { id_pengguna: string; nama: string }[]).map(
+      (p) => [p.id_pengguna, p.nama],
+    ),
+  );
+  function tulisPencatat(id: string | null): string {
+    if (id === null) return "akun yang sudah dihapus";
+    const nama = namaPencatat.get(id);
+    if (id === user.id) return `${nama ?? "Anda"} (Anda)`;
+    return nama ?? "mantan anggota";
+  }
+
+  const namaKantong = new Map(kantong.map((k) => [k.id, k.nama]));
+  const daftarTransaksi: DataTransaksi[] = (
+    (transaksiHasil.data ?? []) as BarisTransaksiDb[]
+  ).map((t) => ({
+    id: t.id,
+    kantong_id: t.kantong_id,
+    jumlah: t.jumlah,
+    catatan: t.catatan,
+    tanggal: t.tanggal,
+    pencatat: tulisPencatat(t.dicatat_oleh),
+  }));
+  const pilihanKantong = kantong.map((k) => ({ id: k.id, nama: k.nama }));
+  const jumlahTransaksi = jumlahTransaksiHasil.count ?? daftarTransaksi.length;
+  const batasTercapai = jumlahTransaksi >= MAKS_TRANSAKSI;
 
   return (
     <section className="space-y-6">
@@ -64,27 +181,6 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
           </span>
         </p>
       </div>
-
-      {/* Pindah rumah tangga: hanya tampil kalau punya lebih dari satu. */}
-      {daftar.length > 1 && (
-        <nav aria-label="Pilih rumah tangga" className="flex flex-wrap gap-2">
-          {daftar.map((d) => (
-            <Link
-              key={d.id}
-              href={`/?rt=${d.id}`}
-              aria-current={d.id === aktif.id ? "page" : undefined}
-              className={
-                "rounded-full border px-3 py-1.5 text-sm " +
-                (d.id === aktif.id
-                  ? "border-emerald-600 bg-emerald-600 font-semibold text-white"
-                  : "border-slate-300 bg-white text-slate-700")
-              }
-            >
-              {d.nama}
-            </Link>
-          ))}
-        </nav>
-      )}
 
       {adaGalatBaca && (
         <PesanGalat>Daftar kantong gagal dimuat. Coba muat ulang halaman.</PesanGalat>
@@ -109,52 +205,126 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
         </div>
       )}
 
+      {/* Catat pengeluaran: butuh minimal satu kantong. */}
+      {kantong.length > 0 && (
+        <div className={kelasKartu}>
+          <h2 className="mb-3 text-lg font-semibold">Catat pengeluaran</h2>
+          {batasTercapai ? (
+            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Rumah tangga ini sudah mencapai batas {MAKS_TRANSAKSI} transaksi.
+              Hapus transaksi lama dulu sebelum mencatat yang baru.
+            </p>
+          ) : (
+            <FormAksi
+              action={tambahTransaksi}
+              tombol="Catat pengeluaran"
+              hidden={{ rt: aktif.id }}
+              fields={isianTransaksi(pilihanKantong, hariIni)}
+            />
+          )}
+        </div>
+      )}
+
+      {kantong.length > 0 && (
+        <div className="space-y-3">
+          <div>
+            <h2 className="text-lg font-semibold">Pemakaian kantong</h2>
+            {adaRingkasan ? (
+              <>
+                <p className="mt-1 text-sm text-slate-600">
+                  Terpakai bulan {formatBulan(ringkasan[0].awal_bulan)}{" "}
+                  <span className="font-semibold text-slate-900">
+                    {formatRupiah(totalTerpakai)}
+                  </span>{" "}
+                  dari limit {formatRupiah(totalLimit)}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Hari ini {formatTanggalHari(ringkasan[0].hari_ini)} · minggu
+                  dimulai Senin {formatTanggal(ringkasan[0].awal_minggu)} ·
+                  semua menurut waktu Jakarta (WIB).
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-slate-600">
+                Total limit bulanan{" "}
+                <span className="font-semibold text-slate-900">
+                  {formatRupiah(totalLimit)}
+                </span>
+              </p>
+            )}
+          </div>
+
+          {!adaRingkasan && (
+            <PesanGalat>
+              Pemakaian kantong gagal dimuat, jadi hanya limit yang tampil. Pastikan
+              migrasi database terbaru sudah dijalankan (lihat README), lalu muat
+              ulang halaman.
+            </PesanGalat>
+          )}
+
+          <ul className="space-y-3">
+            {adaRingkasan
+              ? kartu.map((k) => <KartuKantong key={k.id} kantong={k} />)
+              : kantong.map((k) => (
+                  <li key={k.id} className={kelasKartu}>
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-semibold">{k.nama}</p>
+                      <p className="shrink-0 text-right font-semibold text-emerald-700">
+                        {formatRupiah(k.limit_bulanan)}
+                        <span className="block text-[11px] font-normal text-slate-500">
+                          per bulan
+                        </span>
+                      </p>
+                    </div>
+                  </li>
+                ))}
+          </ul>
+        </div>
+      )}
+
       {kantong.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-lg font-semibold">Kantong</h2>
-            <p className="text-sm text-slate-600">
-              Total limit bulanan{" "}
-              <span className="font-semibold text-slate-900">
-                {formatRupiah(totalBulanan)}
-              </span>
+            <h2 className="text-lg font-semibold">Transaksi terbaru</h2>
+            <p className="text-xs text-slate-500">
+              {jumlahTransaksi} dari {MAKS_TRANSAKSI} transaksi
             </p>
           </div>
-          <ul className="space-y-3">
-            {kantong.map((k) => (
-              <li key={k.id} className={kelasKartu}>
-                <div className="flex items-start justify-between gap-3">
-                  <p className="font-semibold">{k.nama}</p>
-                  <p className="shrink-0 text-right font-semibold text-emerald-700">
-                    {formatRupiah(k.limit_bulanan)}
-                    <span className="block text-[11px] font-normal text-slate-500">
-                      per bulan
-                    </span>
-                  </p>
-                </div>
-                {k.variabel && k.limit_harian !== null && k.limit_mingguan !== null && (
-                  <dl className="mt-2 flex gap-4 border-t border-slate-100 pt-2 text-sm text-slate-600">
-                    <div>
-                      <dt className="text-[11px] uppercase tracking-wide text-slate-500">
-                        Harian
-                      </dt>
-                      <dd className="font-medium text-slate-800">
-                        {formatRupiah(k.limit_harian)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] uppercase tracking-wide text-slate-500">
-                        Mingguan
-                      </dt>
-                      <dd className="font-medium text-slate-800">
-                        {formatRupiah(k.limit_mingguan)}
-                      </dd>
-                    </div>
-                  </dl>
-                )}
-              </li>
-            ))}
-          </ul>
+
+          {transaksiHasil.error && (
+            <PesanGalat>
+              Daftar transaksi gagal dimuat. Pastikan migrasi database terbaru
+              sudah dijalankan, lalu muat ulang halaman.
+            </PesanGalat>
+          )}
+          {!transaksiHasil.error && daftarTransaksi.length === 0 && (
+            <p className="text-sm text-slate-600">
+              Belum ada transaksi. Catat pengeluaran pertama Anda di atas.
+            </p>
+          )}
+          {daftarTransaksi.length > 0 && (
+            <>
+              <p className="text-sm text-slate-600">
+                {daftarTransaksi.length < jumlahTransaksi
+                  ? `Menampilkan ${daftarTransaksi.length} yang terbaru. `
+                  : ""}
+                Semua anggota rumah tangga boleh mengubah dan menghapus
+                transaksi.
+              </p>
+              <ul className="space-y-3">
+                {daftarTransaksi.map((t) => (
+                  <BarisTransaksi
+                    key={t.id}
+                    transaksi={t}
+                    namaKantong={namaKantong.get(t.kantong_id) ?? "Kantong"}
+                    kantong={pilihanKantong}
+                    hariIni={hariIni}
+                    rumahTanggaId={aktif.id}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       )}
 
@@ -167,9 +337,6 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
             Undang anggota
           </Link>
         )}
-        <Link href="/mulai" className={kelasTautanTombol}>
-          Buat / gabung rumah tangga lain
-        </Link>
       </div>
 
       <form action={keluar}>

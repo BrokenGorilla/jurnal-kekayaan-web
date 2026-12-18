@@ -11,22 +11,45 @@ import { muatKonteks } from "@/lib/rumah-tangga";
 export const metadata: Metadata = { title: "Mulai | Jurnal Kekayaan" };
 
 // Halaman pilihan: buat rumah tangga baru ATAU gabung dengan kode undangan.
-// Dibuka otomatis untuk pengguna yang belum punya rumah tangga, dan boleh
-// dibuka lagi oleh pengguna lama (satu orang boleh ada di beberapa rumah tangga).
+// Dibuka otomatis untuk pengguna yang belum punya rumah tangga. Sejak
+// migrasi 6, satu akun hanya boleh berada di SATU rumah tangga, jadi
+// pengguna yang sudah punya hanya melihat penjelasan (bukan formulir).
+// Database tetap menolak walau seseorang mengirim formulir secara manual.
 export default async function Mulai() {
-  const { daftar, galat } = await muatKonteks(undefined);
-  const sudahPunya = daftar.length > 0;
+  const { aktif, galat } = await muatKonteks(undefined);
+
+  if (aktif) {
+    return (
+      <section className="space-y-6">
+        <h1 className="text-2xl font-bold">Anda sudah punya rumah tangga</h1>
+        {galat && <PesanGalat>{galat}</PesanGalat>}
+        <div className={kelasKartu + " space-y-2"}>
+          <p>
+            Anda anggota rumah tangga{" "}
+            <span className="font-semibold">“{aktif.nama}”</span>. Satu akun
+            hanya boleh berada di satu rumah tangga.
+          </p>
+          <p className="text-sm text-slate-600">
+            Kalau ingin pindah, minta pembuat rumah tangga ini mengeluarkan
+            Anda lewat halaman “Undang anggota”. Setelah itu Anda bebas
+            membuat rumah tangga baru atau bergabung dengan kode undangan.
+          </p>
+        </div>
+        <Link href="/" className={kelasTautanTombol}>
+          Kembali ke Beranda
+        </Link>
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">
-          {sudahPunya ? "Tambah rumah tangga" : "Selamat datang"}
-        </h1>
+        <h1 className="text-2xl font-bold">Selamat datang</h1>
         <p className="mt-1 text-sm text-slate-600">
-          {sudahPunya
-            ? "Satu akun boleh berada di beberapa rumah tangga. Pilih salah satu cara di bawah."
-            : "Anda belum berada di rumah tangga mana pun. Buat yang baru, atau gabung dengan kode undangan dari anggota keluarga."}
+          Anda belum berada di rumah tangga mana pun. Buat yang baru, atau
+          gabung dengan kode undangan dari anggota keluarga. Satu akun hanya
+          boleh berada di satu rumah tangga.
         </p>
       </div>
 
@@ -73,19 +96,11 @@ export default async function Mulai() {
         />
       </div>
 
-      {sudahPunya && (
-        <Link href="/" className={kelasTautanTombol}>
-          Kembali ke Beranda
-        </Link>
-      )}
-
-      {!sudahPunya && (
-        <form action={keluar}>
-          <button type="submit" className={kelasTombol.sekunder}>
-            Keluar
-          </button>
-        </form>
-      )}
+      <form action={keluar}>
+        <button type="submit" className={kelasTombol.sekunder}>
+          Keluar
+        </button>
+      </form>
     </section>
   );
 }

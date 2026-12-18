@@ -56,8 +56,8 @@ export function terjemahkanGalatDb(error: {
       return "Akun tamu (anonim) tidak boleh memakai fitur ini. Silakan daftar dengan email.";
     case "terlalu_banyak_percobaan":
       return "Terlalu banyak kode yang salah. Tunggu sekitar 15 menit, lalu coba lagi.";
-    case "batas_rumah_tangga":
-      return "Anda sudah membuat 5 rumah tangga. Itulah batas maksimal.";
+    case "sudah_punya_rumah_tangga":
+      return "Anda sudah menjadi anggota sebuah rumah tangga. Satu akun hanya boleh berada di satu rumah tangga. Kalau ingin pindah, minta pembuat rumah tangga lama mengeluarkan Anda dulu.";
     case "terlalu_banyak_kode":
       return "Sudah ada 5 kode yang aktif. Batalkan satu kode atau tunggu sampai terpakai/kedaluwarsa.";
     case "batas_kantong":
@@ -66,14 +66,38 @@ export function terjemahkanGalatDb(error: {
       return "Anda tidak bisa mengeluarkan diri sendiri dari sini.";
     case "anggota_tidak_ditemukan":
       return "Anggota tidak ditemukan. Mungkin sudah dikeluarkan; muat ulang halaman.";
+    case "batas_transaksi":
+      return "Rumah tangga ini sudah mencapai batas 1.000 transaksi. Hapus transaksi lama dulu.";
+    case "kolom_terkunci":
+      return "Kolom itu tidak boleh diubah.";
     case "sudah_ada_kantong":
       return "Rumah tangga ini sudah punya kantong. Contoh hanya bisa dipakai saat belum ada kantong.";
+  }
+  // Aturan data transaksi (migrasi 7). Pesan database menyebut nama aturannya.
+  if (error.message?.includes("transaksi_tanggal_wajar")) {
+    return "Tanggal tidak boleh di masa depan (menurut waktu Jakarta) dan tidak boleh sebelum tahun 2000.";
+  }
+  if (error.message?.includes("transaksi_jumlah_wajar")) {
+    return "Jumlah harus lebih dari Rp0 dan paling besar Rp1.000.000.000.";
+  }
+  if (error.message?.includes("transaksi_catatan_aman")) {
+    return "Catatan maksimal 100 karakter, tanpa baris baru atau karakter tak terlihat.";
+  }
+  if (error.message?.includes("transaksi_kantong_sama_rumah_tangga")) {
+    return "Kantong tidak ditemukan di rumah tangga Anda. Mungkin sudah dihapus; muat ulang halaman.";
+  }
+  // Gembok terakhir di database (migrasi 6): kalau entah bagaimana ada dua
+  // keanggotaan untuk satu akun, galatnya menyebut nama aturan ini.
+  if (error.message?.includes("anggota_satu_rumah_tangga")) {
+    return terjemahkanGalatDb({ message: "sudah_punya_rumah_tangga" });
   }
   switch (error.code) {
     case "23505": // nama kembar
       return "Sudah ada kantong dengan nama itu.";
     case "23514": // melanggar aturan data (check)
       return "Data tidak valid. Nama 1 sampai 60 karakter (tanpa karakter tak terlihat), limit Rp0 sampai Rp1.000.000.000.000.";
+    case "23503": // menunjuk baris yang tidak ada (mis. kantong sudah dihapus)
+      return "Kantong tidak ditemukan di rumah tangga Anda. Mungkin sudah dihapus; muat ulang halaman.";
     case "42501": // tidak punya izin
       return "Anda tidak punya izin untuk melakukan ini.";
     case "42P01": // tabel tidak ada

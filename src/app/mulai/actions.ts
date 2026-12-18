@@ -1,6 +1,6 @@
 "use server";
 
-// Dua pilihan bagi pengguna: buat rumah tangga baru, atau gabung pakai kode.
+// Dua pilihan bagi pengguna yang belum punya rumah tangga: buat baru, atau gabung pakai kode.
 // Keduanya memanggil fungsi di database (RPC), bukan menulis tabel langsung:
 // itulah yang menjamin aturan (kode sekali pakai, maks 4 anggota, dst)
 // tidak bisa dilewati. Lihat supabase/migrations/20261218000003_fungsi_rpc.sql.

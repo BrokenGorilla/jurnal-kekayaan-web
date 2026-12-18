@@ -14,7 +14,7 @@ import {
   terjemahkanGalatDb,
   type HasilAksi,
 } from "@/lib/aksi";
-import { bacaRupiah } from "@/lib/format";
+import { pesanGalatRupiah, periksaRupiah } from "@/lib/format";
 import { MAKS_NAMA, namaValid } from "@/lib/konstanta";
 import { wajibLogin } from "@/lib/rumah-tangga";
 
@@ -39,15 +39,14 @@ function bacaIsianKantong(formData: FormData):
       nilai,
     };
   }
-  const limit = bacaRupiah(limitTeks);
-  if (limit === null) {
+  const hasilLimit = periksaRupiah(limitTeks);
+  if ("alasan" in hasilLimit) {
     return {
-      galat:
-        "Limit bulanan harus angka bulat Rupiah, contoh: 1500000 (tanpa koma, huruf, atau tanda minus).",
+      galat: pesanGalatRupiah(hasilLimit.alasan, "Limit bulanan"),
       nilai,
     };
   }
-  return { nama, limit, variabel };
+  return { nama, limit: hasilLimit.angka, variabel };
 }
 
 export async function pakaiContohKantong(
