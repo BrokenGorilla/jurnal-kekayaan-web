@@ -6,6 +6,7 @@
 
 import { hapusTransaksi, ubahTransaksi } from "@/app/transaksi/actions";
 import FormAksi, { type FieldForm } from "@/components/FormAksi";
+import IkonKantong from "@/components/IkonKantong";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 import { MAKS_CATATAN, TANGGAL_PALING_AWAL } from "@/lib/konstanta";
 
@@ -78,18 +79,13 @@ export default function BarisTransaksi({
   hariIni: string;
   rumahTanggaId: string;
 }) {
-  // Huruf pertama nama kantong, dipakai sebagai isi ikon kotak.
-  const inisial = Array.from(namaKantong)[0]?.toUpperCase() ?? "?";
-
   return (
     <li className="p-4">
       <div className="flex items-start gap-3">
-        {/* Ikon kotak 40px, radius 14px, latar mint. Hiasan saja (aria-hidden). */}
-        <span
-          aria-hidden="true"
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-ikon bg-mint text-base font-extrabold text-teal-gelap"
-        >
-          {inisial}
+        {/* Ikon kotak 40px, radius 14px, latar mint. Ikonnya dipilih dari nama
+            kantong dan hanya hiasan (nama kantong tertulis di sebelahnya). */}
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-ikon bg-mint text-teal-gelap">
+          <IkonKantong nama={namaKantong} />
         </span>
         <div className="min-w-0 flex-1">
           <p className="break-words font-bold text-tinta">{namaKantong}</p>

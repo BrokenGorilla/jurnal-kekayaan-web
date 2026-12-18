@@ -2,14 +2,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { pakaiContohKantong } from "@/app/kantong/actions";
 import { tambahTransaksi } from "@/app/transaksi/actions";
+import AnggotaHeader from "@/components/AnggotaHeader";
+import BarisCincinKantong from "@/components/BarisCincinKantong";
 import BarisTransaksi, {
   isianTransaksi,
   type DataTransaksi,
 } from "@/components/BarisTransaksi";
 import FormAksi from "@/components/FormAksi";
 import Hero from "@/components/Hero";
-import KartuKantong, { type DataKantong } from "@/components/KartuKantong";
-import NavBawah from "@/components/NavBawah";
 import PesanGalat from "@/components/PesanGalat";
 import {
   kelasJudulBagian,
@@ -17,19 +17,20 @@ import {
   kelasPesan,
   kelasTautanTombol,
 } from "@/components/gaya";
-import { persenTerpakai, susunPeriode } from "@/lib/anggaran";
-import {
-  formatBulan,
-  formatRupiah,
-  formatTanggal,
-  formatTanggalHari,
-} from "@/lib/format";
+import { hitungStatus, persenTerpakai } from "@/lib/anggaran";
+import { formatRupiah, formatTanggalHari } from "@/lib/format";
 import {
   JUMLAH_TRANSAKSI_TAMPIL,
-  MAKS_ANGGOTA,
   MAKS_TRANSAKSI,
 } from "@/lib/konstanta";
 import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
+import {
+  sisaHariBulan,
+  statusKeseluruhan,
+  susunDataKantong,
+  TEKS_STATUS,
+  urutPersenTertinggi,
+} from "@/lib/tampilan";
 import { hariIniWib } from "@/lib/waktu";
 
 type Kantong = {
@@ -121,7 +122,6 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
   const adaGalatBaca = Boolean(kantongHasil.error);
   const ringkasan = (ringkasanHasil.data ?? []) as Ringkasan[];
   const adaRingkasan = !ringkasanHasil.error && ringkasan.length > 0;
-  const ringkasanPerKantong = new Map(ringkasan.map((r) => [r.kantong_id, r]));
 
   const totalLimit = kantong.reduce((jumlah, k) => jumlah + k.limit_bulanan, 0);
   const totalTerpakai = ringkasan.reduce(
@@ -129,24 +129,10 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
     0,
   );
 
-  // Kartu kantong: gabungan data kantong + hasil ringkasan.
-  const kartu: DataKantong[] = kantong.map((k) => {
-    const r = ringkasanPerKantong.get(k.id);
-    return {
-      id: k.id,
-      nama: k.nama,
-      variabel: k.variabel,
-      periode: susunPeriode({
-        variabel: k.variabel,
-        limit_bulanan: k.limit_bulanan,
-        limit_harian: k.limit_harian,
-        limit_mingguan: k.limit_mingguan,
-        terpakai_harian: r?.terpakai_harian ?? 0,
-        terpakai_mingguan: r?.terpakai_mingguan ?? 0,
-        terpakai_bulanan: r?.terpakai_bulanan ?? 0,
-      }),
-    };
-  });
+  // Data kantong siap tampil (gabungan kantong + ringkasan), diurutkan dari
+  // persen periode-terparah tertinggi untuk baris cincin.
+  const kartu = susunDataKantong(kantong, ringkasan);
+  const kartuUrut = urutPersenTertinggi(kartu);
 
   // Nama pencatat per id pengguna.
   const namaPencatat = new Map<string, string>(
@@ -160,6 +146,15 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
     if (id === user.id) return `${nama ?? "Anda"} (Anda)`;
     return nama ?? "mantan anggota";
   }
+
+  // Nama anggota untuk lingkaran inisial di header (pengguna sendiri dulu).
+  // Hanya huruf pertamanya yang tampil; email tidak pernah ditampilkan.
+  const namaAnggota = [
+    namaPencatat.get(user.id) ?? "",
+    ...[...namaPencatat.entries()]
+      .filter(([id]) => id !== user.id)
+      .map(([, nama]) => nama),
+  ];
 
   const namaKantong = new Map(kantong.map((k) => [k.id, k.nama]));
   const daftarTransaksi: DataTransaksi[] = (
@@ -176,19 +171,25 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
   const jumlahTransaksi = jumlahTransaksiHasil.count ?? daftarTransaksi.length;
   const batasTercapai = jumlahTransaksi >= MAKS_TRANSAKSI;
 
-  // Angka ringkasan untuk hero (hanya hitung ulang dari data yang sudah ada).
+  // Angka ringkasan untuk hero (hanya dihitung dari data yang sudah ada).
   const sisaTotal = totalLimit - totalTerpakai;
+  const persenTotal = persenTerpakai(totalTerpakai, totalLimit);
+  const tanggalHariIni = adaRingkasan ? ringkasan[0].hari_ini : hariIni;
 
   return (
-    <section className="space-y-6 pb-28">
-      <div>
-        <h1 className="text-2xl font-extrabold">{aktif.nama}</h1>
-        <p className="mt-1 text-sm text-teks-sekunder">
-          {jumlahAnggota} dari {MAKS_ANGGOTA} anggota · Masuk sebagai{" "}
-          <span className="break-all font-semibold text-tinta">
-            {user.email}
-          </span>
-        </p>
+    <section className="space-y-6">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold text-teks-sekunder">
+            {formatTanggalHari(tanggalHariIni)}
+          </p>
+          <h1 className="text-2xl font-extrabold">Beranda</h1>
+        </div>
+        <AnggotaHeader
+          nama={namaAnggota}
+          total={Math.max(jumlahAnggota, namaAnggota.length)}
+          href={`/undang?rt=${aktif.id}`}
+        />
       </div>
 
       {adaGalatBaca && (
@@ -211,54 +212,47 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
           <p className="text-xs text-teks-sekunder">
             Atau tambah sendiri lewat “Kelola kantong” di bawah.
           </p>
-          <Link href={`/kantong?rt=${aktif.id}`} className={kelasTautanTombol}>
+          <Link
+            href={`/kantong/kelola?rt=${aktif.id}`}
+            className={kelasTautanTombol}
+          >
             Kelola kantong
           </Link>
         </div>
       )}
 
-      {kantong.length > 0 && (
-        <div className="space-y-4">
-          {adaRingkasan ? (
-            <Hero
-              label={`Terpakai bulan ${formatBulan(ringkasan[0].awal_bulan)}`}
-              angka={formatRupiah(totalTerpakai)}
-              chip={[
-                { label: "Limit", nilai: formatRupiah(totalLimit) },
-                sisaTotal >= 0
-                  ? { label: "Sisa", nilai: formatRupiah(sisaTotal) }
-                  : { label: "Lebih", nilai: formatRupiah(-sisaTotal) },
-                {
-                  label: "Terpakai",
-                  nilai: `${persenTerpakai(totalTerpakai, totalLimit)}%`,
-                },
-              ]}
-            />
-          ) : (
-            <Hero
-              label="Total limit bulanan"
-              angka={formatRupiah(totalLimit)}
-            />
-          )}
-          {adaRingkasan && (
-            <p className="px-1 text-xs text-teks-sekunder">
-              Hari ini {formatTanggalHari(ringkasan[0].hari_ini)} · minggu
-              dimulai Senin {formatTanggal(ringkasan[0].awal_minggu)} · semua
-              menurut waktu Jakarta (WIB).
-            </p>
-          )}
-        </div>
-      )}
+      {kantong.length > 0 &&
+        (adaRingkasan ? (
+          <Hero
+            label="Sisa bulan ini"
+            angka={formatRupiah(sisaTotal)}
+            cincin={{
+              persen: persenTotal,
+              status: hitungStatus(totalTerpakai, totalLimit),
+              teks: `${persenTotal}%`,
+            }}
+            chip={[
+              {
+                label: "Sisa hari",
+                nilai: `${sisaHariBulan(ringkasan[0].hari_ini)} hari`,
+              },
+              { label: "Terpakai", nilai: formatRupiah(totalTerpakai) },
+              { label: "Status", nilai: TEKS_STATUS[statusKeseluruhan(kartu)] },
+            ]}
+          />
+        ) : (
+          <Hero label="Total limit bulanan" angka={formatRupiah(totalLimit)} />
+        ))}
 
       {kantong.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <h2 className={kelasJudulBagian}>Pemakaian kantong</h2>
+            <h2 className={kelasJudulBagian}>Kantong</h2>
             <Link
               href={`/kantong?rt=${aktif.id}`}
               className="-mr-2 flex min-h-11 items-center px-2 text-sm font-semibold text-teal-tengah underline"
             >
-              Kelola kantong
+              Semua
             </Link>
           </div>
 
@@ -270,21 +264,23 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
             </PesanGalat>
           )}
 
-          <ul className="grid grid-cols-2 items-start gap-3">
-            {adaRingkasan
-              ? kartu.map((k) => <KartuKantong key={k.id} kantong={k} />)
-              : kantong.map((k) => (
-                  <li key={k.id} className={kelasKartu + " p-3.5"}>
-                    <p className="break-words text-[15px] font-bold leading-snug">
-                      {k.nama}
-                    </p>
-                    <p className="mt-2 text-sm font-bold text-teal-tengah">
-                      {formatRupiah(k.limit_bulanan)}
-                    </p>
-                    <p className="text-xs text-teks-sekunder">per bulan</p>
-                  </li>
-                ))}
-          </ul>
+          {adaRingkasan ? (
+            <BarisCincinKantong kantong={kartuUrut} />
+          ) : (
+            <ul className="grid grid-cols-2 items-start gap-3">
+              {kantong.map((k) => (
+                <li key={k.id} className={kelasKartu + " p-3.5"}>
+                  <p className="break-words text-[15px] font-bold leading-snug">
+                    {k.nama}
+                  </p>
+                  <p className="mt-2 text-sm font-bold text-teal-tengah">
+                    {formatRupiah(k.limit_bulanan)}
+                  </p>
+                  <p className="text-xs text-teks-sekunder">per bulan</p>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
@@ -355,7 +351,6 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
         </div>
       )}
 
-      <NavBawah rt={aktif.id} aktif="beranda" />
     </section>
   );
 }

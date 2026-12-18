@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { keluar } from "@/app/auth/actions";
 import {
   batalkanKodeUndangan,
   buatKodeUndangan,
@@ -8,8 +9,7 @@ import {
 } from "@/app/undang/actions";
 import FormAksi from "@/components/FormAksi";
 import PesanGalat from "@/components/PesanGalat";
-import NavBawah from "@/components/NavBawah";
-import { kelasKartu, kelasPesan } from "@/components/gaya";
+import { kelasKartu, kelasPesan, kelasTombol } from "@/components/gaya";
 import { formatKode, formatTanggalJam } from "@/lib/format";
 import { MAKS_ANGGOTA } from "@/lib/konstanta";
 import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
@@ -53,18 +53,27 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
     </Link>
   );
 
+  // Tombol Keluar tinggal di halaman Anggota ini (bukan di navigasi bawah).
+  const tombolKeluar = (
+    <form action={keluar}>
+      <button type="submit" className={kelasTombol.sekunderDiLatar}>
+        Keluar
+      </button>
+    </form>
+  );
+
   // Hanya pembuat yang boleh melihat/membuat kode. (Database juga menolak
   // yang lain; pengecekan di sini hanya agar pesannya ramah.)
   if (aktif.peran !== "pembuat") {
     return (
-      <section className="space-y-4 pb-28">
+      <section className="space-y-4">
         {tautanKembali}
         <h1 className="text-2xl font-extrabold">Undang anggota</h1>
         <p className={kelasPesan.peringatan}>
           Hanya pembuat rumah tangga “{aktif.nama}” yang bisa membuat kode
           undangan.
         </p>
-        <NavBawah rt={aktif.id} aktif="undang" />
+        {tombolKeluar}
       </section>
     );
   }
@@ -87,7 +96,7 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
   const kode = (kodeHasil.data ?? []) as Kode[];
 
   return (
-    <section className="space-y-6 pb-28">
+    <section className="space-y-6">
       <div>
         {tautanKembali}
         <h1 className="mt-1 text-2xl font-extrabold">Undang anggota</h1>
@@ -185,7 +194,7 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
         ))}
       </div>
 
-      <NavBawah rt={aktif.id} aktif="undang" />
+      {tombolKeluar}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import Header from "@/components/Header";
+import NavBawah from "@/components/NavBawah";
 import "./globals.css";
 
 // Huruf dimuat lewat next/font: file huruf diunduh saat build dan disajikan
@@ -18,16 +19,19 @@ export const metadata: Metadata = {
 };
 
 // Layout = kerangka yang membungkus SEMUA halaman.
-// Header ditaruh di sini supaya otomatis tampil di setiap halaman.
+// Header dan navigasi bawah ditaruh di sini supaya otomatis tampil di setiap
+// halaman. Halaman, header, dan navigasi berbagi SATU pembungkus
+// (mx-auto max-w-[480px] px-4), jadi lebar semuanya selalu sama: 390px di
+// ponsel, dan tetap 480px rata tengah di layar lebar.
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="id" className={`${jakarta.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col">
-        <Header />
-        {/* Lebar isi maksimal 480px (max-w-isi), rata tengah di layar lebar. */}
-        <main className="mx-auto w-full max-w-isi flex-1 px-4 pb-6 pt-2">
-          {children}
-        </main>
+      <body className="min-h-full">
+        <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col px-4">
+          <Header />
+          <main className="flex-1 pb-6 pt-2">{children}</main>
+          <NavBawah />
+        </div>
       </body>
     </html>
   );

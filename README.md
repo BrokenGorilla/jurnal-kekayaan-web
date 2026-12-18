@@ -159,13 +159,14 @@ src/
 │   ├── format.test.ts        Tes unit pembaca Rupiah (`npm test`)
 │   ├── konstanta.test.ts     Tes unit aturan catatan & nama (`npm test`)
 │   ├── waktu.ts              "Hari ini" menurut Jakarta (WIB), bukan jam server
+│   ├── tampilan.ts           Pembantu tampilan murni: ikon dari nama kantong, periode terparah, urutan, sisa hari (+ tes)
 │   ├── anggaran.ts           Status limit (aman / mendekati ≥90% / melebihi ≥100%) & periode kantong
 │   ├── aksi.ts               Tipe hasil formulir + penerjemah galat database ke bahasa Indonesia
 │   └── rumah-tangga.ts       Cek login + memuat daftar rumah tangga pengguna
 ├── app/
-│   ├── layout.tsx            Kerangka semua halaman (header, huruf Plus Jakarta Sans lewat next/font, lebar maks 480px)
+│   ├── layout.tsx            Kerangka semua halaman: SATU pembungkus max-w-[480px] untuk header, halaman, dan navigasi bawah; huruf Plus Jakarta Sans lewat next/font
 │   ├── globals.css           TOKEN DESAIN gaya "Jurnal Kekayaan v1": warna, radius, huruf (satu-satunya tempat kode warna)
-│   ├── page.tsx              BERANDA: formulir catat pengeluaran, kartu pemakaian kantong, 20 transaksi terbaru
+│   ├── page.tsx              BERANDA: hero sisa bulan ini, baris cincin kantong (ketuk = lembar bawah), formulir catat, 20 transaksi terbaru
 │   ├── masuk/page.tsx        Halaman Masuk
 │   ├── daftar/page.tsx       Halaman Daftar
 │   ├── mulai/
@@ -174,22 +175,28 @@ src/
 │   ├── transaksi/
 │   │   └── actions.ts        Tambah, ubah, hapus transaksi (jalan di server)
 │   ├── kantong/
-│   │   ├── page.tsx          Kelola kantong: tambah, ubah, hapus (dengan peringatan jumlah transaksi), contoh kantong
+│   │   ├── page.tsx          KANTONG (layar pemantau): ringkasan, pil filter, grid kartu sama tinggi
+│   │   ├── kelola/page.tsx   Kelola kantong: tambah, ubah, hapus (dengan peringatan jumlah transaksi), contoh kantong
 │   │   └── actions.ts        Logika kantong (jalan di server)
 │   ├── undang/
-│   │   ├── page.tsx          Kode undangan (khusus pembuat rumah tangga)
+│   │   ├── page.tsx          Anggota: kode undangan (khusus pembuat), daftar anggota, tombol Keluar
 │   │   └── actions.ts        Buat & batalkan kode
 │   └── auth/
 │       ├── actions.ts        Logika daftar, masuk, keluar (jalan di server)
 │       └── callback/route.ts Menerima klik tautan konfirmasi dari email
 └── components/
     ├── Header.tsx            Header + label "Mode demo: pakai data karangan"
-    ├── Hero.tsx              Kartu gradien teal di puncak Beranda (angka besar + 3 chip)
-    ├── NavBawah.tsx          Navigasi bawah tetap, 5 slot, tombol "+" Catat di tengah
+    ├── Hero.tsx              Kartu gradien teal di puncak Beranda (angka besar, cincin persen, 3 chip)
+    ├── NavBawah.tsx          Navigasi bawah sticky; daftar tab = array ITEM_NAV (Beranda | + Catat | Kantong)
+    ├── AnggotaHeader.tsx     Lingkaran inisial anggota di header Beranda (maks 3 + "+N")
+    ├── BarisCincinKantong.tsx  Baris cincin yang bisa digeser + lembar bawah (<dialog>) rincian kantong
+    ├── CincinPersen.tsx      Cincin persen (SVG) dipakai di hero, baris cincin, dan kartu pantau
+    ├── RincianKantong.tsx    Isi lembar bawah: status + bilah harian/mingguan/bulanan
+    ├── KartuPantau.tsx       Kartu kantong di halaman Kantong (struktur tetap, sama tinggi)
+    ├── IkonKantong.tsx       Ikon SVG sebaris dipilih dari kata kunci nama kantong
     ├── AuthForm.tsx          Formulir Masuk dan Daftar
     ├── FormAksi.tsx          Formulir serbaguna (teks, pilihan, tanggal; pesan galat/sukses, "Memproses...")
-    ├── KartuKantong.tsx      Kartu satu kantong: terpakai/limit, bilah, sisa, lencana peringatan
-    ├── BarisTransaksi.tsx    Satu transaksi + form ubah + konfirmasi hapus
+    ├── BarisTransaksi.tsx    Satu transaksi berikon + form ubah + konfirmasi hapus
     ├── PesanGalat.tsx        Kotak coral untuk galat satu halaman
     └── gaya.ts               Kelas Tailwind yang dipakai bersama (input, kartu, tombol, kotak pesan)
 
