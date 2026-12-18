@@ -13,10 +13,19 @@ berikutnya memakai hasil file sebelumnya.
 
 | Urutan | File | Fungsinya |
 | --- | --- | --- |
-| 1 | `migrations/20261218000001_tabel_rumah_tangga.sql` | Membuat 4 tabel (belum ada pengamanan) |
+| 1 | `migrations/20261218000001_tabel_rumah_tangga.sql` | Membuat 4 tabel dan langsung menyalakan RLS (terkunci sampai migrasi 2) |
 | 2 | `migrations/20261218000002_keamanan_rls.sql` | Mengunci tabel: RLS, `GRANT`, policy |
 | 3 | `migrations/20261218000003_fungsi_rpc.sql` | Fungsi aman: buat rumah tangga, kode undangan, gabung, contoh kantong |
-| (cek) | `tests/uji_privasi.sql` | Uji otomatis 70 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
+| 4 | `migrations/20261218000004_batas_dan_perkuatan.sql` | Batas jumlah, anti tebak-kode, tolak akun anonim, nama aman, `gabung_dengan_kode` versi baru |
+| 5 | `migrations/20261218000005_kelola_anggota.sql` | Lihat daftar anggota, keluarkan anggota, pembuat baru otomatis |
+| (cek) | `tests/uji_privasi.sql` | Uji otomatis 107 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
+
+> **Sudah pernah menjalankan migrasi 1-3?** Cukup jalankan migrasi **4** lalu
+> **5** (dan boleh menjalankan ulang 1 dan 2; aman). **Jalankan migrasi 4
+> SEBELUM memakai versi aplikasi terbaru**, karena aplikasi sekarang
+> membaca bentuk jawaban baru dari `gabung_dengan_kode`. Migrasi 4 menghapus
+> fungsi `gabung_dengan_kode` lama lalu membuat yang baru (jawabannya berupa
+> status, bukan error), jadi selama beberapa detik fungsi itu tidak ada.
 
 Semua file **aman dijalankan ulang** (tidak merusak data yang sudah ada).
 
@@ -81,11 +90,36 @@ fungsi di migrasi 3, yang memeriksa semuanya di dalam database):
 | Bergabung | Pengguna tidak boleh membaca tabel kode; fungsi yang memeriksa kode |
 | Membuat kode undangan | Kode harus acak, 7 hari, hanya oleh pembuat, dan tidak boleh dibuat bila penuh |
 | Contoh kantong | Semua-atau-tidak-sama-sekali, dan tidak menggandakan kalau terpencet dua kali |
+| Melihat daftar anggota | Email ada di tabel `auth.users` yang tidak boleh dibaca langsung; fungsi hanya memberikannya ke pembuat rumah tangga |
+| Mengeluarkan anggota | Hanya pembuat; tidak bisa mengeluarkan diri sendiri |
+
+### Batas-batas (migrasi 4), supaya satu akun nakal tidak bisa membanjiri database
+
+| Hal | Batas | Kata kunci galat |
+| --- | --- | --- |
+| Rumah tangga yang dibuat satu pengguna (sebagai pembuat) | 5 | `batas_rumah_tangga` |
+| Kode undangan aktif (belum dipakai, belum kedaluwarsa) per rumah tangga | 5 | `terlalu_banyak_kode` |
+| Kantong per rumah tangga | 50 | `batas_kantong` |
+| Kode salah per pengguna | 10 dalam 15 menit; setelahnya ditolak sementara, **bahkan untuk kode yang benar** | `terlalu_banyak_percobaan` |
+
+Kode ditebak 64-bit saja sudah sangat sulit ditebak; batas 10 percobaan
+membuat menebak secara praktis mustahil. Catatan percobaan gagal disimpan di
+tabel `private.percobaan_gabung` (tidak bisa dibaca pengguna mana pun lewat
+API) dan baris yang lebih dari 1 hari dihapus otomatis.
+
+Akun **anonim** (fitur "Anonymous sign-ins" Supabase) ditolak oleh semua fungsi
+di atas. Nama rumah tangga/kantong juga menolak karakter tak terlihat
+(karakter kontrol, penyusun arah tulisan, spasi lebar nol).
+
+Kalau pembuat rumah tangga menghapus akunnya, anggota paling lama yang tersisa
+otomatis diangkat jadi pembuat (agar rumah tangga tidak "yatim").
 
 Urutan pemeriksaan saat memakai kode (`gabung_dengan_kode`):
-kode tidak ada/bentuk salah → **sudah dipakai** → **kedaluwarsa** → sudah
-jadi anggota → **rumah tangga penuh (maks 4)** → baru boleh masuk. Kode yang
-ditolak karena "sudah anggota" atau "penuh" **tidak hangus**.
+terlalu banyak percobaan salah → kode tidak ada/bentuk salah → **sudah
+dipakai** → **kedaluwarsa** → sudah jadi anggota → **rumah tangga penuh
+(maks 4)** → baru boleh masuk. Kode yang ditolak karena "sudah anggota" atau
+"penuh" **tidak hangus**. Fungsi ini menjawab dengan satu baris berisi
+`hasil` (`ok` atau alasan penolakan) dan `id_rumah_tangga`.
 
 Kunci `service_role` **tidak dipakai di mana pun**.
 
@@ -122,7 +156,8 @@ from pg_policies where schemaname = 'public' order by tablename, policyname;
 ```
 
 Harus ada 8 policy: 1 di `rumah_tangga`, 1 di `anggota_rumah_tangga`,
-2 di `kode_undangan`, 4 di `kantong`.
+2 di `kode_undangan`, 4 di `kantong`. (Tabel `private.percobaan_gabung`
+sengaja tanpa policy dan tanpa `GRANT`: tertutup untuk semua pengguna API.)
 
 **d. Siapa boleh menjalankan fungsi?**
 
@@ -134,7 +169,14 @@ from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public' order by 1;
 ```
 
-4 fungsi; `anon_bisa_jalankan` harus `false` semua.
+6 fungsi (`buat_rumah_tangga`, `buat_kode_undangan`, `gabung_dengan_kode`,
+`pakai_contoh_kantong`, `daftar_anggota`, `keluarkan_anggota`);
+`anon_bisa_jalankan` harus `false` semua.
+
+**e. Apakah skema `private` tidak terbuka ke API?** Di dashboard:
+*Project Settings → API (atau Data API) → Exposed schemas*. Isinya cukup
+`public`. Skema `private` **tidak boleh** ada di daftar itu. (Saya tidak bisa
+memeriksa pengaturan dashboard Anda; tolong cek sendiri.)
 
 ## 5. Kalau perlu mengulang dari nol (HANYA untuk demo)
 
@@ -149,14 +191,16 @@ drop function if exists public.buat_rumah_tangga(text);
 drop function if exists public.buat_kode_undangan(uuid);
 drop function if exists public.gabung_dengan_kode(text);
 drop function if exists public.pakai_contoh_kantong(uuid);
+drop function if exists public.daftar_anggota(uuid);
+drop function if exists public.keluarkan_anggota(uuid, uuid);
 drop schema if exists private cascade;
 ```
 
-Lalu jalankan lagi migrasi 1, 2, 3 berurutan.
+Lalu jalankan lagi migrasi 1 sampai 5 berurutan.
 
 ## 6. Kalau aplikasi bilang "Database belum siap"
 
-- Pastikan migrasi 1, 2, 3 sudah dijalankan **berurutan** tanpa error.
+- Pastikan migrasi 1 sampai 5 sudah dijalankan **berurutan** tanpa error.
 - Kalau fungsi/tabel baru dibuat tetapi API belum mengenalinya (pesan
   seperti *"could not find the function ... in the schema cache"*), jalankan
   ini untuk memuat ulang daftar API (saya tidak sepenuhnya yakin ini
