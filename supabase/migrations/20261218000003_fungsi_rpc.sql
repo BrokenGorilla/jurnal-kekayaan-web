@@ -121,6 +121,13 @@ $$;
 -- Satu-satunya jalan untuk bergabung. Pengguna TIDAK perlu (dan tidak
 -- boleh) membaca tabel kode_undangan: fungsi inilah yang memeriksanya
 -- di balik layar lalu hanya menjawab "berhasil" atau alasan penolakan.
+-- Catatan: migrasi 4 mengganti bentuk jawaban fungsi ini, dan Postgres tidak
+-- mau "create or replace" kalau bentuk jawabannya berbeda. Maka fungsi dihapus
+-- dulu supaya menjalankan ulang urutan 1-5 tidak error. (Kalau Anda
+-- menjalankan file 3 SENDIRIAN setelah migrasi 4, versi lama ini kembali
+-- aktif; jalankan migrasi 4 dan 5 lagi untuk memulihkan versi terbaru.)
+drop function if exists public.gabung_dengan_kode(text);
+
 create or replace function public.gabung_dengan_kode(p_kode text)
 returns uuid
 language plpgsql

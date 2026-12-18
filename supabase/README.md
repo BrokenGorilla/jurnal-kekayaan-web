@@ -27,7 +27,10 @@ berikutnya memakai hasil file sebelumnya.
 > fungsi `gabung_dengan_kode` lama lalu membuat yang baru (jawabannya berupa
 > status, bukan error), jadi selama beberapa detik fungsi itu tidak ada.
 
-Semua file **aman dijalankan ulang** (tidak merusak data yang sudah ada).
+Semua file **aman dijalankan ulang** (tidak merusak data yang sudah ada),
+asalkan diulang **berurutan 1 sampai 5**. Jangan menjalankan file 3
+sendirian setelah migrasi 4: ia mengembalikan fungsi ke versi lama sampai
+migrasi 4 dan 5 dijalankan lagi.
 
 ### Cara menjalankan satu file
 
