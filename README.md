@@ -82,6 +82,10 @@ Perintah lain yang berguna:
    1. `supabase/migrations/20261218000001_tabel_rumah_tangga.sql`
    2. `supabase/migrations/20261218000002_keamanan_rls.sql`
    3. `supabase/migrations/20261218000003_fungsi_rpc.sql`
+   4. `supabase/migrations/20261218000004_batas_dan_perkuatan.sql`
+      (jalankan **sebelum** memakai versi aplikasi ini; lihat catatan di
+      `supabase/README.md`)
+   5. `supabase/migrations/20261218000005_kelola_anggota.sql`
 
    Hasil yang benar tiap kali: `Success. No rows returned`. Penjelasan
    lengkap tiap file, cara memeriksa hasilnya, dan cara mengulang dari nol
@@ -89,6 +93,16 @@ Perintah lain yang berguna:
 7. **Jalankan uji privasi** sebelum dipakai: ikuti
    [`docs/UJI_PRIVASI.md`](docs/UJI_PRIVASI.md) (bagian A cukup tempel
    satu file SQL dan butuh sekitar 2 menit).
+
+Tambahan yang disarankan di dashboard Supabase (saya tidak bisa
+memeriksanya dari sini; cek sendiri):
+
+- *Authentication → Sign In / Providers*: **Allow anonymous sign-ins** mati.
+- Biarkan **Confirm email** menyala, dan aktifkan CAPTCHA/batas laju bawaan
+  Supabase bila tersedia di paket Anda (mencegah pendaftaran massal).
+- *Settings → API → Exposed schemas*: hanya `public` (jangan `private`).
+- Di Vercel, boleh isi `NEXT_PUBLIC_SITE_URL` (alamat situs Anda) agar tautan
+  email konfirmasi tidak bergantung pada permintaan yang masuk.
 
 Tidak ada kunci baru yang dibutuhkan di Tahap 2. Aplikasi tetap hanya
 memakai kunci **anon/publishable**; kunci `service_role` tidak dipakai di
@@ -127,7 +141,7 @@ src/
 │   │   ├── env.ts            Membaca URL & kunci Supabase (pesan error jelas bila kosong)
 │   │   ├── server.ts         Menyambung ke Supabase dari sisi server
 │   │   └── proxy.ts          Isi "satpam": segarkan login, arahkan tamu ke /masuk
-│   ├── konstanta.ts          Angka aturan: maks 4 anggota, panjang nama, batas limit
+│   ├── konstanta.ts          Angka aturan: maks 4 anggota, panjang & karakter nama, batas limit/jumlah
 │   ├── format.ts             Tulis/baca Rupiah ("Rp1.500.000"), format kode & tanggal
 │   ├── aksi.ts               Tipe hasil formulir + penerjemah galat database ke bahasa Indonesia
 │   └── rumah-tangga.ts       Cek login + memuat daftar rumah tangga pengguna
@@ -209,9 +223,20 @@ File konfigurasi di luar `src/`:
   kantong; hanya **pembuat** yang boleh membuat/membatalkan kode undangan.
 - **Tombol "Pakai contoh kantong"** hanya bisa dipakai selama rumah tangga
   belum punya kantong (mencegah dobel saat terpencet dua kali).
-- **Belum ada** (tidak diminta di Tahap 2): keluar dari rumah tangga,
-  mengeluarkan anggota, menghapus/mengganti nama rumah tangga, dan pembatasan
-  jumlah percobaan memasukkan kode.
+- **Batas jumlah** (migrasi 4): 5 rumah tangga per pembuat, 5 kode aktif per
+  rumah tangga, 50 kantong per rumah tangga. Kode salah: 10 kali per 15
+  menit per pengguna. Akun anonim ditolak. Nama menolak karakter tak terlihat.
+- **Pembuat bisa mengeluarkan anggota** (migrasi 5) dan melihat email anggota
+  lewat fungsi `daftar_anggota`. Bila pembuat hilang (akunnya dihapus),
+  anggota tertua otomatis jadi pembuat.
+- **Header keamanan** di `next.config.ts` (tidak boleh dimuat dalam iframe,
+  `nosniff`, dll). Content-Security-Policy penuh sengaja belum dipasang
+  karena risiko merusak skrip bawaan Next.js; bisa jadi tugas lanjutan.
+- **Belum ada** (tidak diminta di Tahap 2): keluar sendiri dari rumah tangga,
+  menghapus/mengganti nama rumah tangga. Seorang anggota nakal masih bisa
+  menghapus kantong (semua anggota memang boleh mengubah kantong); satu-satunya
+  pemulihan saat ini adalah pembuat mengeluarkannya, lalu membuat ulang kantong
+  (belum ada "tempat sampah"/riwayat).
 
 ---
 
