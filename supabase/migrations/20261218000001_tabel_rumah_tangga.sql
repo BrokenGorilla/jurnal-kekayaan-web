@@ -5,8 +5,9 @@
 -- isi file ini, lalu klik Run. Jalankan file ini PERTAMA.
 --
 -- File ini aman dijalankan ulang ("create table if not exists" berarti:
--- kalau tabelnya sudah ada, dilewati). File ini HANYA membuat tabel.
--- Urusan keamanan (RLS & izin akses) ada di migrasi 2.
+-- kalau tabelnya sudah ada, dilewati). File ini membuat tabel dan LANGSUNG
+-- menyalakan RLS di bagian paling bawah (supaya tidak ada jeda di mana
+-- tabel terbuka). Aturan akses lengkap (policy & GRANT) ada di migrasi 2.
 -- Jadi: setelah migrasi 1 saja, JANGAN dulu dipakai. Lanjutkan sampai 3.
 --
 -- Ada 4 tabel:
@@ -128,3 +129,16 @@ create table if not exists public.kantong (
 -- (huruf besar/kecil dan spasi di ujung dianggap sama).
 create unique index if not exists kantong_nama_unik
   on public.kantong (rumah_tangga_id, lower(btrim(nama)));
+
+
+-- ---------------------------------------------------------------------
+-- 5. Nyalakan RLS segera (pengaman jeda antar-migrasi)
+-- ---------------------------------------------------------------------
+-- RLS (Row Level Security) tanpa policy = tidak ada baris yang terlihat.
+-- Jadi walaupun Anda berhenti setelah migrasi 1, isi tabel tidak bisa
+-- dibaca lewat API. Migrasi 2 lalu menambahkan policy yang membuka akses
+-- sedikit demi sedikit. Perintah ini aman diulang.
+alter table public.rumah_tangga enable row level security;
+alter table public.anggota_rumah_tangga enable row level security;
+alter table public.kode_undangan enable row level security;
+alter table public.kantong enable row level security;
