@@ -1,4 +1,4 @@
-# Database Supabase (Tahap 2)
+# Database Supabase (Tahap 2-3)
 
 Folder ini berisi semua SQL untuk database aplikasi. **Anda menempelkannya
 sendiri** ke Supabase SQL Editor, tanpa alat tambahan.
@@ -19,9 +19,10 @@ berikutnya memakai hasil file sebelumnya.
 | 4 | `migrations/20261218000004_batas_dan_perkuatan.sql` | Batas jumlah, anti tebak-kode, tolak akun anonim, nama aman, `gabung_dengan_kode` versi baru |
 | 5 | `migrations/20261218000005_kelola_anggota.sql` | Lihat daftar anggota, keluarkan anggota, pembuat baru otomatis |
 | 6 | `migrations/20261218000006_satu_rumah_tangga.sql` | Satu pengguna hanya boleh di satu rumah tangga (memeriksa data lama dulu; **gagal dengan pesan jelas** kalau ada yang dobel) |
-| (cek) | `tests/uji_privasi.sql` | Uji otomatis 117 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
+| 7 | `migrations/20261218000007_tabel_transaksi.sql` | Tabel `transaksi` + RLS + `GRANT` + penjaga kolom + batas 1.000 per rumah tangga + fungsi `daftar_pencatat` |
+| (cek) | `tests/uji_privasi.sql` | Uji otomatis 202 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
 
-> **Sudah menjalankan migrasi 1-5?** Cukup jalankan migrasi **6**, sebelum
+> **Sudah menjalankan migrasi 1-5?** Jalankan migrasi **6** lalu **7**, sebelum
 > memakai aplikasi Tahap 3. Kalau migrasi 6 berhenti dengan pesan
 > "MIGRASI 6 DIBATALKAN", ada akun yang masih di lebih dari satu rumah tangga;
 > ikuti bagian "Jika migrasi 6 gagal" di `docs/UJI_PRIVASI.md`.
@@ -65,7 +66,9 @@ Yang akan Anda lihat:
 rumah_tangga ──< anggota_rumah_tangga >── (pengguna: auth.users)
      │
      ├──< kode_undangan   (kode sekali pakai, 7 hari)
-     └──< kantong         (limit bulanan; harian & mingguan dihitung otomatis)
+     └──< kantong ──< transaksi   (pengeluaran: jumlah, catatan, tanggal, pencatat)
+              (transaksi juga menyimpan rumah_tangga_id; database
+               memastikan kantongnya milik rumah tangga yang sama)
 ```
 
 - **`rumah_tangga`**: satu baris per rumah tangga.
@@ -79,6 +82,20 @@ rumah_tangga ──< anggota_rumah_tangga >── (pengguna: auth.users)
   **dihitung otomatis oleh database** untuk kantong variabel, dibulatkan ke
   Rupiah terdekat (mis. Hiburan Rp350.000 → harian Rp11.667, mingguan
   Rp81.667).
+- **`transaksi`** (migrasi 7): satu baris = satu pengeluaran.
+  - `jumlah`: Rupiah bulat, **lebih dari 0 dan paling besar Rp1.000.000.000**.
+  - `catatan`: boleh kosong, maksimal 100 karakter, **tanpa baris baru/tab dan
+    karakter tak terlihat**.
+  - `tanggal`: tidak boleh di masa depan menurut **WIB** (bukan jam server),
+    dan tidak sebelum 1 Januari 2000.
+  - `dicatat_oleh`: **diisi otomatis** dari pengguna yang login; tidak bisa
+    diisi, dipalsukan, atau diubah (izin kolom + trigger). Kalau akun
+    pencatat dihapus, transaksi tetap ada dan kolom ini jadi kosong.
+  - `kantong_id` + `rumah_tangga_id`: dihubungkan dengan **kunci gabungan**
+    ke kantong, sehingga transaksi tidak mungkin menunjuk kantong rumah
+    tangga lain. **Menghapus kantong ikut menghapus transaksinya.**
+  - Batas **1.000 transaksi per rumah tangga** (penjelasan angka ada di
+    komentar migrasi 7).
 
 ## 3. Cara kerja keamanan (ringkas)
 
@@ -101,6 +118,7 @@ fungsi di migrasi 3, yang memeriksa semuanya di dalam database):
 | Membuat kode undangan | Kode harus acak, 7 hari, hanya oleh pembuat, dan tidak boleh dibuat bila penuh |
 | Contoh kantong | Semua-atau-tidak-sama-sekali, dan tidak menggandakan kalau terpencet dua kali |
 | Melihat daftar anggota | Email ada di tabel `auth.users` yang tidak boleh dibaca langsung; fungsi hanya memberikannya ke pembuat rumah tangga |
+| Nama pencatat transaksi | `daftar_pencatat`: hanya bagian email sebelum "@", hanya untuk anggota rumah tangga yang sama dengan pemanggil |
 | Mengeluarkan anggota | Hanya pembuat; tidak bisa mengeluarkan diri sendiri |
 
 ### Batas-batas (migrasi 4), supaya satu akun nakal tidak bisa membanjiri database
@@ -109,6 +127,7 @@ fungsi di migrasi 3, yang memeriksa semuanya di dalam database):
 | --- | --- | --- |
 | Kode undangan aktif (belum dipakai, belum kedaluwarsa) per rumah tangga | 5 | `terlalu_banyak_kode` |
 | Kantong per rumah tangga | 50 | `batas_kantong` |
+| Transaksi per rumah tangga (migrasi 7) | 1.000 | `batas_transaksi` |
 | Kode salah per pengguna | 10 dalam 15 menit; setelahnya ditolak sementara, **bahkan untuk kode yang benar** | `terlalu_banyak_percobaan` |
 
 Kode ditebak 64-bit saja sudah sangat sulit ditebak; batas 10 percobaan
@@ -144,7 +163,7 @@ select tablename, rowsecurity as rls_aktif
 from pg_tables where schemaname = 'public' order by tablename;
 ```
 
-Harus ada 4 baris dan semuanya `rls_aktif = true`.
+Harus ada 5 baris (termasuk `transaksi`) dan semuanya `rls_aktif = true`.
 
 **b. Apakah pengunjung (`anon`) tertutup sepenuhnya?**
 
@@ -165,8 +184,8 @@ select tablename, policyname, cmd
 from pg_policies where schemaname = 'public' order by tablename, policyname;
 ```
 
-Harus ada 8 policy: 1 di `rumah_tangga`, 1 di `anggota_rumah_tangga`,
-2 di `kode_undangan`, 4 di `kantong`. (Tabel `private.percobaan_gabung`
+Harus ada 12 policy: 1 di `rumah_tangga`, 1 di `anggota_rumah_tangga`,
+2 di `kode_undangan`, 4 di `kantong`, 4 di `transaksi`. (Tabel `private.percobaan_gabung`
 sengaja tanpa policy dan tanpa `GRANT`: tertutup untuk semua pengguna API.)
 
 **d. Siapa boleh menjalankan fungsi?**
@@ -179,8 +198,9 @@ from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public' order by 1;
 ```
 
-6 fungsi (`buat_rumah_tangga`, `buat_kode_undangan`, `gabung_dengan_kode`,
-`pakai_contoh_kantong`, `daftar_anggota`, `keluarkan_anggota`);
+7 fungsi (`buat_rumah_tangga`, `buat_kode_undangan`, `gabung_dengan_kode`,
+`pakai_contoh_kantong`, `daftar_anggota`, `keluarkan_anggota`,
+`daftar_pencatat`);
 `anon_bisa_jalankan` harus `false` semua.
 
 **e. Apakah skema `private` tidak terbuka ke API?** Di dashboard:
@@ -190,12 +210,12 @@ memeriksa pengaturan dashboard Anda; tolong cek sendiri.)
 
 ## 5. Kalau perlu mengulang dari nol (HANYA untuk demo)
 
-> ⚠️ **Perintah ini menghapus SEMUA data Tahap 2** (rumah tangga, anggota,
-> kode, kantong). Jangan dijalankan kalau ada data yang ingin disimpan.
+> ⚠️ **Perintah ini menghapus SEMUA data aplikasi** (rumah tangga, anggota,
+> kode, kantong, transaksi). Jangan dijalankan kalau ada data yang ingin disimpan.
 > Pengguna (akun login) **tidak** terhapus.
 
 ```sql
-drop table if exists public.kantong, public.kode_undangan,
+drop table if exists public.transaksi, public.kantong, public.kode_undangan,
   public.anggota_rumah_tangga, public.rumah_tangga cascade;
 drop function if exists public.buat_rumah_tangga(text);
 drop function if exists public.buat_kode_undangan(uuid);
@@ -203,14 +223,15 @@ drop function if exists public.gabung_dengan_kode(text);
 drop function if exists public.pakai_contoh_kantong(uuid);
 drop function if exists public.daftar_anggota(uuid);
 drop function if exists public.keluarkan_anggota(uuid, uuid);
+drop function if exists public.daftar_pencatat(uuid);
 drop schema if exists private cascade;
 ```
 
-Lalu jalankan lagi migrasi 1 sampai 6 berurutan.
+Lalu jalankan lagi migrasi 1 sampai 7 berurutan.
 
 ## 6. Kalau aplikasi bilang "Database belum siap"
 
-- Pastikan migrasi 1 sampai 6 sudah dijalankan **berurutan** tanpa error.
+- Pastikan migrasi 1 sampai 7 sudah dijalankan **berurutan** tanpa error.
 - Kalau fungsi/tabel baru dibuat tetapi API belum mengenalinya (pesan
   seperti *"could not find the function ... in the schema cache"*), jalankan
   ini untuk memuat ulang daftar API (saya tidak sepenuhnya yakin ini

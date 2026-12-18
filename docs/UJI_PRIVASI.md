@@ -19,15 +19,15 @@ Ada tiga bagian. Lakukan **A (otomatis)** dulu; **B (manual)** dan **C
 
 ## A. Uji otomatis (SQL)
 
-Syarat: migrasi 1 sampai 6 sudah dijalankan (lihat `supabase/README.md`).
+Syarat: migrasi 1 sampai 7 sudah dijalankan (lihat `supabase/README.md`).
 
 1. Supabase → **SQL Editor** → **New query**.
 2. Tempel seluruh isi `supabase/tests/uji_privasi.sql` → **Run**.
 3. Hasilnya muncul sebagai **pesan error** (ini disengaja, supaya semua data
    uji dibatalkan dan database Anda tetap bersih). Baca baris pertamanya:
 
-   - `SEMUA 117 UJI LULUS` → **lulus**.
-   - `ADA n DARI 117 UJI GAGAL` → ada yang bermasalah. Cari baris yang
+   - `SEMUA 202 UJI LULUS` → **lulus**.
+   - `ADA n DARI 202 UJI GAGAL` → ada yang bermasalah. Cari baris yang
      diawali `[GAGAL]`; kirimkan kepada saya.
 
 Skrip ini membuat 7 pengguna palsu (baris sementara di `auth.users`) lalu
@@ -50,6 +50,15 @@ Isi uji, ringkas:
   rumah tangga ditolak membuat yang baru dan ditolak memakai kode rumah tangga
   lain (`sudah_punya_rumah_tangga`, kode tidak hangus); indeks unik terpasang;
   anggota yang dikeluarkan boleh membuat atau bergabung lagi.
+- (Migrasi 7) Transaksi: rumah tangga lain tidak bisa melihat, mengubah, atau
+  menghapus; tidak bisa menambah transaksi ke rumah tangga/kantong rumah tangga
+  lain; `dicatat_oleh` tidak bisa dipalsukan atau diubah (dua lapis: izin kolom
+  dan trigger); `rumah_tangga_id` tidak bisa diubah; anggota yang dikeluarkan
+  dan `anon` ditolak; jumlah ≤ 0 atau > Rp1 miliar, tanggal masa depan (WIB),
+  dan catatan tak valid ditolak; batas 1.000 transaksi per rumah tangga
+  berlaku (termasuk saat menambah banyak sekaligus); menghapus kantong ikut
+  menghapus transaksinya; `daftar_pencatat` hanya untuk anggota dan hanya
+  memberi bagian email sebelum "@"; tabel `auth.users` tetap tertutup.
 - (Migrasi 4-5) Batas: 50 kantong, 5 kode
   aktif; orang luar tidak bisa mengetahui jumlah kantong rumah tangga lain.
 - (Migrasi 4) Akun anonim ditolak; nama dengan karakter tak terlihat ditolak.
@@ -204,7 +213,7 @@ Kalau ingin mencobanya sendiri di aplikasi, Anda butuh **5 akun**
 
 | Pemeriksaan | Lulus bila |
 | --- | --- |
-| A. Uji otomatis | `SEMUA 117 UJI LULUS` |
+| A. Uji otomatis | `SEMUA 202 UJI LULUS` |
 | B1 langkah 7-10 | Tidak pernah terlihat data rumah tangga lain |
 | B2 langkah 3-5 | Tidak ada tombol "Buat / gabung rumah tangga lain"; `/mulai` hanya menjelaskan |
 | B2 langkah 8 | "Kode ini sudah dipakai" |
