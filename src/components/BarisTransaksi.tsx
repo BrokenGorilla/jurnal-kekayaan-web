@@ -6,7 +6,6 @@
 
 import { hapusTransaksi, ubahTransaksi } from "@/app/transaksi/actions";
 import FormAksi, { type FieldForm } from "@/components/FormAksi";
-import { kelasKartu } from "@/components/gaya";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 import { MAKS_CATATAN, TANGGAL_PALING_AWAL } from "@/lib/konstanta";
 
@@ -79,40 +78,50 @@ export default function BarisTransaksi({
   hariIni: string;
   rumahTanggaId: string;
 }) {
+  // Huruf pertama nama kantong, dipakai sebagai isi ikon kotak.
+  const inisial = Array.from(namaKantong)[0]?.toUpperCase() ?? "?";
+
   return (
-    <li className={kelasKartu}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-semibold">{namaKantong}</p>
+    <li className="p-4">
+      <div className="flex items-start gap-3">
+        {/* Ikon kotak 40px, radius 14px, latar mint. Hiasan saja (aria-hidden). */}
+        <span
+          aria-hidden="true"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-ikon bg-mint text-base font-extrabold text-teal-gelap"
+        >
+          {inisial}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="break-words font-bold text-tinta">{namaKantong}</p>
           {t.catatan && (
-            <p className="break-words text-sm text-slate-700">{t.catatan}</p>
+            <p className="break-words text-sm text-tinta">{t.catatan}</p>
           )}
-          <p className="mt-0.5 break-words text-xs text-slate-500">
+          <p className="mt-0.5 break-words text-xs text-teks-sekunder">
             {formatTanggal(t.tanggal)} · dicatat oleh {t.pencatat}
           </p>
         </div>
-        <p className="shrink-0 font-semibold text-slate-900">
+        <p className="shrink-0 text-right font-bold text-tinta">
           {formatRupiah(t.jumlah)}
         </p>
       </div>
 
-      <details className="mt-3 border-t border-slate-100 pt-3">
-        <summary className="cursor-pointer text-sm font-semibold text-emerald-700">
+      <details className="mt-2">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-teal-tengah">
           Ubah atau hapus
         </summary>
-        <div className="mt-3 space-y-4">
+        <div className="mt-2 space-y-4">
           <FormAksi
             action={ubahTransaksi}
             tombol="Simpan perubahan"
             hidden={{ rt: rumahTanggaId, transaksi_id: t.id }}
             fields={isianTransaksi(kantong, hariIni, t)}
           />
-          <details className="rounded-xl border border-red-200 p-3">
-            <summary className="cursor-pointer text-sm font-semibold text-red-700">
+          <details className="rounded-tombol bg-coral-pucat p-3">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-teks-coral">
               Hapus transaksi ini
             </summary>
-            <div className="mt-3 space-y-3">
-              <p className="text-sm text-slate-600">
+            <div className="mt-2 space-y-3">
+              <p className="text-sm text-tinta">
                 Transaksi {formatRupiah(t.jumlah)} di “{namaKantong}” akan
                 dihapus dan tidak bisa dikembalikan. Yakin?
               </p>

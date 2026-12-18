@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import Header from "@/components/Header";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Huruf dimuat lewat next/font: file huruf diunduh saat build dan disajikan
+// dari situs sendiri (tidak ada permintaan ke Google saat aplikasi dipakai).
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -17,11 +21,11 @@ export const metadata: Metadata = {
 // Header ditaruh di sini supaya otomatis tampil di setiap halaman.
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="id" className={`${geistSans.variable} h-full antialiased`}>
+    <html lang="id" className={`${jakarta.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <Header />
-        {/* Lebar dibatasi ala layar ponsel (max-w-md), di desktop tampil di tengah. */}
-        <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">
+        {/* Lebar isi maksimal 480px (max-w-isi), rata tengah di layar lebar. */}
+        <main className="mx-auto w-full max-w-isi flex-1 px-4 pb-6 pt-2">
           {children}
         </main>
       </body>

@@ -3,12 +3,12 @@
 // selalu ingat bahwa semua angka di aplikasi ini hanya data karangan.
 export default function Header() {
   return (
-    <header className="border-b border-slate-200 bg-white">
-      <div className="mx-auto flex w-full max-w-md items-center justify-between gap-2 px-4 py-3">
-        <span className="text-base font-semibold text-emerald-700">
+    <header>
+      <div className="mx-auto flex w-full max-w-isi items-center justify-between gap-2 px-4 py-3">
+        <span className="text-base font-extrabold text-teal-gelap">
           Jurnal Kekayaan
         </span>
-        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-medium leading-none text-amber-800">
+        <span className="rounded-full bg-kuning-pucat px-3 py-1.5 text-xs font-semibold leading-none text-teks-kuning">
           Mode demo: pakai data karangan
         </span>
       </div>

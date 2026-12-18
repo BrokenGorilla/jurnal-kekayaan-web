@@ -8,7 +8,8 @@ import {
 } from "@/app/undang/actions";
 import FormAksi from "@/components/FormAksi";
 import PesanGalat from "@/components/PesanGalat";
-import { kelasKartu } from "@/components/gaya";
+import NavBawah from "@/components/NavBawah";
+import { kelasKartu, kelasPesan } from "@/components/gaya";
 import { formatKode, formatTanggalJam } from "@/lib/format";
 import { MAKS_ANGGOTA } from "@/lib/konstanta";
 import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
@@ -36,7 +37,7 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
   if (galat) {
     return (
       <section className="space-y-4">
-        <h1 className="text-2xl font-bold">Undang anggota</h1>
+        <h1 className="text-2xl font-extrabold">Undang anggota</h1>
         <PesanGalat>{galat}</PesanGalat>
       </section>
     );
@@ -46,7 +47,7 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
   const tautanKembali = (
     <Link
       href={`/?rt=${aktif.id}`}
-      className="text-sm font-semibold text-emerald-700 underline"
+      className="-ml-2 inline-flex min-h-11 items-center px-2 text-sm font-semibold text-teal-tengah underline"
     >
       ← Kembali ke Beranda
     </Link>
@@ -56,13 +57,14 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
   // yang lain; pengecekan di sini hanya agar pesannya ramah.)
   if (aktif.peran !== "pembuat") {
     return (
-      <section className="space-y-4">
+      <section className="space-y-4 pb-28">
         {tautanKembali}
-        <h1 className="text-2xl font-bold">Undang anggota</h1>
-        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <h1 className="text-2xl font-extrabold">Undang anggota</h1>
+        <p className={kelasPesan.peringatan}>
           Hanya pembuat rumah tangga “{aktif.nama}” yang bisa membuat kode
           undangan.
         </p>
+        <NavBawah rt={aktif.id} aktif="undang" />
       </section>
     );
   }
@@ -85,25 +87,25 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
   const kode = (kodeHasil.data ?? []) as Kode[];
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-6 pb-28">
       <div>
         {tautanKembali}
-        <h1 className="mt-3 text-2xl font-bold">Undang anggota</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Rumah tangga: <span className="font-medium">{aktif.nama}</span> ·{" "}
+        <h1 className="mt-1 text-2xl font-extrabold">Undang anggota</h1>
+        <p className="mt-1 text-sm text-teks-sekunder">
+          Rumah tangga: <span className="font-semibold">{aktif.nama}</span> ·{" "}
           {jumlahAnggota} dari {MAKS_ANGGOTA} anggota
         </p>
       </div>
 
-      <div className={kelasKartu + " space-y-3"}>
-        <h2 className="text-lg font-semibold">Buat kode undangan</h2>
-        <p className="text-sm text-slate-600">
+      <div className={kelasKartu + " space-y-3 p-5"}>
+        <h2 className="text-lg font-bold">Buat kode undangan</h2>
+        <p className="text-sm text-teks-sekunder">
           Setiap kode hanya bisa dipakai <strong>satu kali</strong> dan berlaku{" "}
           <strong>7 hari</strong>. Kirim kode ke orang yang Anda percaya;
           mereka memilih “Gabung dengan kode undangan” setelah masuk.
         </p>
         {penuh ? (
-          <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className={kelasPesan.peringatan}>
             Rumah tangga sudah penuh ({MAKS_ANGGOTA} anggota), jadi belum
             bisa membuat kode baru.
           </p>
@@ -117,26 +119,26 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
       </div>
 
       <div className="space-y-3">
-        <h2 className="text-lg font-semibold">Anggota rumah tangga</h2>
+        <h2 className="text-lg font-bold">Anggota rumah tangga</h2>
         {anggotaHasil.error && (
           <PesanGalat>Daftar anggota gagal dimuat. Coba muat ulang halaman.</PesanGalat>
         )}
         {daftarAnggota.map((a) => (
           <div key={a.id_pengguna} className={kelasKartu + " space-y-3"}>
             <div>
-              <p className="break-all font-medium">{a.surel ?? "(tanpa email)"}</p>
-              <p className="text-xs text-slate-500">
+              <p className="break-all font-semibold">{a.surel ?? "(tanpa email)"}</p>
+              <p className="text-xs text-teks-sekunder">
                 {a.peran_anggota === "pembuat" ? "Pembuat" : "Anggota"} · bergabung{" "}
                 {formatTanggalJam(a.waktu_gabung)} WIB
               </p>
             </div>
             {a.id_pengguna !== user.id && (
-              <details className="rounded-xl border border-red-200 p-3">
-                <summary className="cursor-pointer text-sm font-semibold text-red-700">
+              <details className="rounded-tombol bg-coral-pucat p-3">
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-teks-coral">
                   Keluarkan dari rumah tangga
                 </summary>
                 <div className="mt-3 space-y-3">
-                  <p className="text-sm text-slate-600">
+                  <p className="text-sm text-tinta">
                     Orang ini langsung tidak bisa melihat atau mengubah data
                     rumah tangga “{aktif.nama}”. Yakin?
                   </p>
@@ -154,12 +156,12 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
       </div>
 
       <div className="space-y-3">
-        <h2 className="text-lg font-semibold">Kode yang masih berlaku</h2>
+        <h2 className="text-lg font-bold">Kode yang masih berlaku</h2>
         {kodeHasil.error && (
           <PesanGalat>Daftar kode gagal dimuat. Coba muat ulang halaman.</PesanGalat>
         )}
         {!kodeHasil.error && kode.length === 0 && (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-teks-sekunder">
             Belum ada kode yang aktif. Kode yang sudah dipakai atau
             kedaluwarsa tidak ditampilkan lagi.
           </p>
@@ -167,10 +169,10 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
         {kode.map((k) => (
           <div key={k.id} className={kelasKartu + " space-y-3"}>
             {/* select-all: sekali ketuk, seluruh kode terpilih, tinggal salin. */}
-            <p className="select-all break-all font-mono text-xl font-semibold tracking-wider">
+            <p className="select-all break-all font-mono text-xl font-bold tracking-wider">
               {formatKode(k.kode)}
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-teks-sekunder">
               Berlaku sampai {formatTanggalJam(k.kedaluwarsa_pada)} WIB · sekali pakai
             </p>
             <FormAksi
@@ -182,6 +184,8 @@ export default async function Undang({ searchParams }: PageProps<"/undang">) {
           </div>
         ))}
       </div>
+
+      <NavBawah rt={aktif.id} aktif="undang" />
     </section>
   );
 }

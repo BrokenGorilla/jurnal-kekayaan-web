@@ -9,7 +9,8 @@ import {
 } from "@/app/kantong/actions";
 import FormAksi, { type FieldForm } from "@/components/FormAksi";
 import PesanGalat from "@/components/PesanGalat";
-import { kelasKartu } from "@/components/gaya";
+import NavBawah from "@/components/NavBawah";
+import { kelasKartu, kelasPesan } from "@/components/gaya";
 import { formatRupiah } from "@/lib/format";
 import { MAKS_NAMA } from "@/lib/konstanta";
 import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
@@ -63,7 +64,7 @@ export default async function KelolaKantong({
   if (galat) {
     return (
       <section className="space-y-4">
-        <h1 className="text-2xl font-bold">Kelola kantong</h1>
+        <h1 className="text-2xl font-extrabold">Kelola kantong</h1>
         <PesanGalat>{galat}</PesanGalat>
       </section>
     );
@@ -92,17 +93,17 @@ export default async function KelolaKantong({
   }
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-6 pb-28">
       <div>
         <Link
           href={`/?rt=${aktif.id}`}
-          className="text-sm font-semibold text-emerald-700 underline"
+          className="-ml-2 inline-flex min-h-11 items-center px-2 text-sm font-semibold text-teal-tengah underline"
         >
           ← Kembali ke Beranda
         </Link>
-        <h1 className="mt-3 text-2xl font-bold">Kelola kantong</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Rumah tangga: <span className="font-medium">{aktif.nama}</span>
+        <h1 className="mt-1 text-2xl font-extrabold">Kelola kantong</h1>
+        <p className="mt-1 text-sm text-teks-sekunder">
+          Rumah tangga: <span className="font-semibold">{aktif.nama}</span>
         </p>
       </div>
 
@@ -112,7 +113,7 @@ export default async function KelolaKantong({
 
       {!error && kantong.length === 0 && (
         <div className={kelasKartu + " space-y-3"}>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-teks-sekunder">
             Belum ada kantong. Pakai 9 kantong contoh (gaji UMP Jakarta
             Rp5.730.000), atau tambah sendiri di bawah.
           </p>
@@ -124,8 +125,8 @@ export default async function KelolaKantong({
         </div>
       )}
 
-      <div className={kelasKartu}>
-        <h2 className="mb-3 text-lg font-semibold">Tambah kantong</h2>
+      <div className={kelasKartu + " p-5"}>
+        <h2 className="mb-4 text-lg font-bold">Tambah kantong</h2>
         <FormAksi
           action={tambahKantong}
           tombol="Tambah kantong"
@@ -136,20 +137,21 @@ export default async function KelolaKantong({
 
       {kantong.length > 0 && (
         <div className="space-y-3">
-          <h2 className="text-lg font-semibold">Kantong Anda</h2>
-          <p className="text-sm text-slate-600">
+          <h2 className="text-lg font-bold">Kantong Anda</h2>
+          <p className="text-sm text-teks-sekunder">
             Ketuk sebuah kantong untuk mengubah atau menghapusnya.
           </p>
           {kantong.map((k) => (
             <details key={k.id} className={kelasKartu}>
-              <summary className="flex cursor-pointer items-center justify-between gap-3">
-                <span className="font-semibold">{k.nama}</span>
-                <span className="shrink-0 text-sm text-slate-600">
-                  {formatRupiah(k.limit_bulanan)} · <u>Ubah</u>
+              <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+                <span className="break-words font-bold">{k.nama}</span>
+                <span className="shrink-0 text-sm text-teks-sekunder">
+                  {formatRupiah(k.limit_bulanan)} ·{" "}
+                  <u className="font-semibold text-teal-tengah">Ubah</u>
                 </span>
               </summary>
 
-              <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+              <div className="mt-4 space-y-4 border-t border-latar pt-4">
                 <FormAksi
                   action={ubahKantong}
                   tombol="Simpan perubahan"
@@ -157,35 +159,29 @@ export default async function KelolaKantong({
                   fields={isianKantong(k)}
                 />
 
-                <details className="rounded-xl border border-red-200 p-3">
-                  <summary className="cursor-pointer text-sm font-semibold text-red-700">
+                <details className="rounded-tombol bg-coral-pucat p-3">
+                  <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-teks-coral">
                     Hapus kantong ini
                   </summary>
                   <div className="mt-3 space-y-3">
                     {galatTransaksi ? (
-                      <p
-                        role="alert"
-                        className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
-                      >
+                      <p role="alert" className={kelasPesan.peringatan}>
                         Peringatan: semua transaksi di kantong ini ikut
                         terhapus permanen. (Jumlahnya gagal dimuat.)
                       </p>
                     ) : (jumlahTransaksi.get(k.id) ?? 0) > 0 ? (
-                      <p
-                        role="alert"
-                        className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
-                      >
+                      <p role="alert" className={kelasPesan.peringatan}>
                         Peringatan: kantong ini berisi{" "}
                         {jumlahTransaksi.get(k.id)} transaksi. Semuanya ikut
                         terhapus permanen, dan angka pemakaian di Beranda ikut
                         berkurang.
                       </p>
                     ) : (
-                      <p className="text-sm text-slate-600">
+                      <p className="text-sm text-teks-sekunder">
                         Kantong ini belum punya transaksi.
                       </p>
                     )}
-                    <p className="text-sm text-slate-600">
+                    <p className="text-sm text-tinta">
                       Kantong “{k.nama}” akan dihapus dan tidak bisa
                       dikembalikan. Yakin?
                     </p>
@@ -202,6 +198,8 @@ export default async function KelolaKantong({
           ))}
         </div>
       )}
+
+      <NavBawah rt={aktif.id} aktif="kantong" />
     </section>
   );
 }

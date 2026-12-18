@@ -163,8 +163,8 @@ src/
 │   ├── aksi.ts               Tipe hasil formulir + penerjemah galat database ke bahasa Indonesia
 │   └── rumah-tangga.ts       Cek login + memuat daftar rumah tangga pengguna
 ├── app/
-│   ├── layout.tsx            Kerangka semua halaman (header + lebar ala ponsel)
-│   ├── globals.css           Warna dan gaya dasar
+│   ├── layout.tsx            Kerangka semua halaman (header, huruf Plus Jakarta Sans lewat next/font, lebar maks 480px)
+│   ├── globals.css           TOKEN DESAIN gaya "Jurnal Kekayaan v1": warna, radius, huruf (satu-satunya tempat kode warna)
 │   ├── page.tsx              BERANDA: formulir catat pengeluaran, kartu pemakaian kantong, 20 transaksi terbaru
 │   ├── masuk/page.tsx        Halaman Masuk
 │   ├── daftar/page.tsx       Halaman Daftar
@@ -184,12 +184,14 @@ src/
 │       └── callback/route.ts Menerima klik tautan konfirmasi dari email
 └── components/
     ├── Header.tsx            Header + label "Mode demo: pakai data karangan"
+    ├── Hero.tsx              Kartu gradien teal di puncak Beranda (angka besar + 3 chip)
+    ├── NavBawah.tsx          Navigasi bawah tetap, 5 slot, tombol "+" Catat di tengah
     ├── AuthForm.tsx          Formulir Masuk dan Daftar
     ├── FormAksi.tsx          Formulir serbaguna (teks, pilihan, tanggal; pesan galat/sukses, "Memproses...")
     ├── KartuKantong.tsx      Kartu satu kantong: terpakai/limit, bilah, sisa, lencana peringatan
     ├── BarisTransaksi.tsx    Satu transaksi + form ubah + konfirmasi hapus
-    ├── PesanGalat.tsx        Kotak merah untuk galat satu halaman
-    └── gaya.ts               Kelas Tailwind yang dipakai bersama
+    ├── PesanGalat.tsx        Kotak coral untuk galat satu halaman
+    └── gaya.ts               Kelas Tailwind yang dipakai bersama (input, kartu, tombol, kotak pesan)
 
 supabase/
 ├── README.md                 Urutan menjalankan SQL + penjelasan + cara memeriksa
@@ -197,7 +199,8 @@ supabase/
 └── tests/uji_privasi.sql     Uji otomatis: 230 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB
 
 docs/
-└── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + tiga akun)
+├── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + tiga akun)
+└── tampilan/                 Screenshot sebelum/sesudah gaya v1 (lebar 390px, data karangan)
 ```
 
 File konfigurasi di luar `src/`:

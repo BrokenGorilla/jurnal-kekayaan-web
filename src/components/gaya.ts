@@ -1,26 +1,50 @@
 // Kumpulan kelas Tailwind yang dipakai di banyak tempat, supaya tampilan
-// seragam dan mudah diganti dari satu file.
+// seragam dan mudah diganti dari satu file. Warna dan bentuk berasal dari
+// token di src/app/globals.css (bukan kode warna langsung).
 
+// Kotak isian: tinggi 48px (di atas batas sentuh 44px), garis jelas.
 export const kelasInput =
-  "h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base " +
-  "outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200";
+  "min-h-12 w-full rounded-tombol border-[1.5px] border-garis-isian bg-white " +
+  "px-4 text-base text-tinta placeholder:text-teks-sekunder " +
+  "focus-visible:border-teal-tengah";
 
-export const kelasKartu = "rounded-2xl border border-slate-200 bg-white p-4";
+// Kartu putih. Untuk kartu berwarna (kuning/coral pucat), lihat KartuKantong.
+export const kelasKartu = "rounded-kartu bg-white p-4 shadow-sm shadow-teal-gelap/5";
 
 const dasarTombol =
-  "w-full rounded-xl text-base font-semibold disabled:opacity-60 ";
+  "min-h-12 w-full rounded-tombol px-4 text-base font-semibold " +
+  "disabled:opacity-60 transition-colors ";
 
 export const kelasTombol = {
-  utama: dasarTombol + "h-12 bg-emerald-600 text-white active:bg-emerald-700",
-  sekunder:
-    dasarTombol +
-    "h-12 border border-slate-300 bg-white text-slate-700 active:bg-slate-100",
-  bahaya:
-    dasarTombol +
-    "h-11 border border-red-300 bg-white text-red-700 active:bg-red-50",
+  // Utama: teal-gelap, teks putih.
+  utama: dasarTombol + "bg-teal-gelap text-white active:bg-teal-tengah",
+  // Sekunder: latar abu-mint. Dipakai DI DALAM kartu putih.
+  sekunder: dasarTombol + "bg-latar text-tinta active:bg-mint",
+  // Sekunder yang berdiri langsung di latar halaman (warna latar sama dengan
+  // sekunder biasa, jadi dibuat putih agar tombolnya tetap terlihat).
+  sekunderDiLatar:
+    dasarTombol + "bg-white text-tinta shadow-sm shadow-teal-gelap/5 active:bg-mint",
+  // Bahaya: coral pucat.
+  bahaya: dasarTombol + "bg-coral-pucat text-teks-coral active:bg-coral/40",
 };
 
+// Tautan yang tampil seperti tombol sekunder (di dalam kartu putih).
 export const kelasTautanTombol =
-  "flex h-12 w-full items-center justify-center rounded-xl border " +
-  "border-slate-300 bg-white text-base font-semibold text-slate-700 " +
-  "active:bg-slate-100";
+  "flex min-h-12 w-full items-center justify-center rounded-tombol bg-latar " +
+  "px-4 text-base font-semibold text-tinta active:bg-mint";
+
+// Sama, tetapi untuk yang berdiri langsung di latar halaman.
+export const kelasTautanTombolDiLatar =
+  "flex min-h-12 w-full items-center justify-center rounded-tombol bg-white " +
+  "px-4 text-base font-semibold text-tinta shadow-sm shadow-teal-gelap/5 active:bg-mint";
+
+// Kotak pesan: galat (coral pucat), peringatan (kuning pucat), berhasil (mint).
+export const kelasPesan = {
+  galat: "rounded-tombol bg-coral-pucat px-4 py-3 text-sm font-medium text-teks-coral",
+  peringatan:
+    "rounded-tombol bg-kuning-pucat px-4 py-3 text-sm font-medium text-teks-kuning",
+  sukses: "rounded-tombol bg-mint px-4 py-3 text-sm font-medium text-teal-gelap",
+};
+
+// Judul bagian di dalam halaman ("Pemakaian kantong", dst).
+export const kelasJudulBagian = "text-lg font-bold text-tinta";

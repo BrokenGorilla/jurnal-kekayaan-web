@@ -4,7 +4,11 @@ import { keluar } from "@/app/auth/actions";
 import { buatRumahTangga, gabungRumahTangga } from "@/app/mulai/actions";
 import FormAksi from "@/components/FormAksi";
 import PesanGalat from "@/components/PesanGalat";
-import { kelasKartu, kelasTautanTombol, kelasTombol } from "@/components/gaya";
+import {
+  kelasKartu,
+  kelasTautanTombolDiLatar,
+  kelasTombol,
+} from "@/components/gaya";
 import { MAKS_ANGGOTA, MAKS_NAMA } from "@/lib/konstanta";
 import { muatKonteks } from "@/lib/rumah-tangga";
 
@@ -21,21 +25,21 @@ export default async function Mulai() {
   if (aktif) {
     return (
       <section className="space-y-6">
-        <h1 className="text-2xl font-bold">Anda sudah punya rumah tangga</h1>
+        <h1 className="text-2xl font-extrabold">Anda sudah punya rumah tangga</h1>
         {galat && <PesanGalat>{galat}</PesanGalat>}
-        <div className={kelasKartu + " space-y-2"}>
+        <div className={kelasKartu + " space-y-2 p-5"}>
           <p>
             Anda anggota rumah tangga{" "}
-            <span className="font-semibold">“{aktif.nama}”</span>. Satu akun
+            <span className="font-bold">“{aktif.nama}”</span>. Satu akun
             hanya boleh berada di satu rumah tangga.
           </p>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-teks-sekunder">
             Kalau ingin pindah, minta pembuat rumah tangga ini mengeluarkan
             Anda lewat halaman “Undang anggota”. Setelah itu Anda bebas
             membuat rumah tangga baru atau bergabung dengan kode undangan.
           </p>
         </div>
-        <Link href="/" className={kelasTautanTombol}>
+        <Link href="/" className={kelasTautanTombolDiLatar}>
           Kembali ke Beranda
         </Link>
       </section>
@@ -45,8 +49,8 @@ export default async function Mulai() {
   return (
     <section className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Selamat datang</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="text-2xl font-extrabold">Selamat datang</h1>
+        <p className="mt-1 text-sm text-teks-sekunder">
           Anda belum berada di rumah tangga mana pun. Buat yang baru, atau
           gabung dengan kode undangan dari anggota keluarga. Satu akun hanya
           boleh berada di satu rumah tangga.
@@ -55,9 +59,9 @@ export default async function Mulai() {
 
       {galat && <PesanGalat>{galat}</PesanGalat>}
 
-      <div className={kelasKartu}>
-        <h2 className="text-lg font-semibold">Buat rumah tangga baru</h2>
-        <p className="mb-3 mt-1 text-sm text-slate-600">
+      <div className={kelasKartu + " p-5"}>
+        <h2 className="text-lg font-bold">Buat rumah tangga baru</h2>
+        <p className="mb-3 mt-1 text-sm text-teks-sekunder">
           Anda menjadi pembuat dan bisa mengundang sampai {MAKS_ANGGOTA - 1}{" "}
           anggota lain (maksimal {MAKS_ANGGOTA} orang).
         </p>
@@ -75,9 +79,9 @@ export default async function Mulai() {
         />
       </div>
 
-      <div className={kelasKartu}>
-        <h2 className="text-lg font-semibold">Gabung dengan kode undangan</h2>
-        <p className="mb-3 mt-1 text-sm text-slate-600">
+      <div className={kelasKartu + " p-5"}>
+        <h2 className="text-lg font-bold">Gabung dengan kode undangan</h2>
+        <p className="mb-3 mt-1 text-sm text-teks-sekunder">
           Minta kode kepada pembuat rumah tangga. Kode hanya berlaku sekali
           dan 7 hari.
         </p>
@@ -97,7 +101,7 @@ export default async function Mulai() {
       </div>
 
       <form action={keluar}>
-        <button type="submit" className={kelasTombol.sekunder}>
+        <button type="submit" className={kelasTombol.sekunderDiLatar}>
           Keluar
         </button>
       </form>
