@@ -28,6 +28,9 @@
   /* Turunan (bukan dari v1): garis kotak isian. Kontras 3,4:1 di atas putih,
      supaya batas kotak isian terlihat (syarat WCAG 1.4.11). */
   --color-garis-isian: #7b8e94;
+  /* Laporan: titik kalender "lewat jatah" dan batang kosong. */
+  --color-kuning-titik: #d99a00;
+  --color-batang-kosong: #d3dfe2;
 
   /* Bentuk */
   --radius-kartu: 22px;

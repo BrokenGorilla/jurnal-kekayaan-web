@@ -129,3 +129,14 @@ export function formatTanggalJam(iso: string): string {
     timeZone: "Asia/Jakarta",
   }).format(new Date(iso));
 }
+
+// Jam saja dalam zona waktu Jakarta, mis. "19.42". Dipakai untuk "dicatat
+// pukul ..." (jam saat transaksi DICATAT, bukan jam belanjanya).
+export function formatJam(iso: string): string {
+  return new Intl.DateTimeFormat("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(iso));
+}

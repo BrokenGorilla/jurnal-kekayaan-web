@@ -23,7 +23,8 @@ sesuai.
 | **b** | `migrations/20261218000006_satu_rumah_tangga.sql` (migrasi **6**) | `Success. No rows returned`. Bila masih ada akun dobel, file ini berhenti dengan pesan "MIGRASI 6 DIBATALKAN" dan **membatalkan semuanya** (dibungkus `begin; ... commit;`, jadi tidak ada yang berubah setengah jalan). |
 | **c** | `migrations/20261218000007_tabel_transaksi.sql` (migrasi **7**) | `Success. No rows returned` |
 | **d** | `migrations/20261218000008_ringkasan_kantong.sql` (migrasi **8**) | `Success. No rows returned` |
-| **e** | `tests/uji_privasi.sql` (uji otomatis) | Pesan error **yang disengaja** (supaya data uji dibatalkan) yang baris pertamanya `SEMUA 230 UJI LULUS`. Angka 230 adalah jumlah uji pada versi ini dan bisa bertambah di versi berikutnya; yang penting kalimatnya `SEMUA n UJI LULUS`, bukan `ADA n DARI m UJI GAGAL`. |
+| **d2** | `migrations/20261218000009_laporan_harian.sql` (migrasi **9**) | `Success. No rows returned` |
+| **e** | `tests/uji_privasi.sql` (uji otomatis) | Pesan error **yang disengaja** (supaya data uji dibatalkan) yang baris pertamanya `SEMUA 270 UJI LULUS`. Angka 270 adalah jumlah uji pada versi ini dan bisa bertambah di versi berikutnya; yang penting kalimatnya `SEMUA n UJI LULUS`, bukan `ADA n DARI m UJI GAGAL`. |
 
 Query pengecekan untuk langkah **a** (hanya membaca):
 
@@ -44,7 +45,7 @@ order by u.email, a.bergabung_pada;
 > Itu hanya membersihkan transaksi yang sudah dibatalkan.
 
 Tabel di bawah ini adalah daftar semua file dari awal (untuk database baru
-yang kosong, jalankan 1 sampai 8 lalu uji).
+yang kosong, jalankan 1 sampai 9 lalu uji).
 
 | Urutan | File | Fungsinya |
 | --- | --- | --- |
@@ -56,7 +57,8 @@ yang kosong, jalankan 1 sampai 8 lalu uji).
 | 6 | `migrations/20261218000006_satu_rumah_tangga.sql` | Satu pengguna hanya boleh di satu rumah tangga (memeriksa data lama dulu; **gagal dengan pesan jelas** kalau ada yang dobel) |
 | 7 | `migrations/20261218000007_tabel_transaksi.sql` | Tabel `transaksi` + RLS + `GRANT` + penjaga kolom + batas 1.000 per rumah tangga + fungsi `daftar_pencatat` |
 | 8 | `migrations/20261218000008_ringkasan_kantong.sql` | Fungsi `ringkasan_kantong`: pemakaian harian/mingguan/bulanan per kantong, dihitung dengan jam **WIB** (bukan jam server) |
-| (cek) | `tests/uji_privasi.sql` | Uji otomatis 230 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
+| 9 | `migrations/20261218000009_laporan_harian.sql` | Fungsi `laporan_harian`: total pengeluaran per hari per kantong untuk halaman Laporan. Bukan `SECURITY DEFINER` (RLS tetap berlaku), hanya angka, rentang maks. 400 hari |
+| (cek) | `tests/uji_privasi.sql` | Uji otomatis 270 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
 
 > **Sudah menjalankan migrasi 1-5?** Jalankan migrasi **6**, **7**, lalu **8**, sebelum
 > memakai aplikasi Tahap 3. Kalau migrasi 6 berhenti dengan pesan
@@ -157,6 +159,7 @@ fungsi di migrasi 3, yang memeriksa semuanya di dalam database):
 | Nama pencatat transaksi | `daftar_pencatat`: hanya bagian email sebelum "@", hanya untuk anggota rumah tangga yang sama dengan pemanggil |
 | Mengeluarkan anggota | Hanya pembuat; tidak bisa mengeluarkan diri sendiri |
 | Ringkasan pemakaian kantong | `ringkasan_kantong` (migrasi 8): menghitung "hari ini / minggu ini / bulan ini" dengan jam WIB di satu tempat saja. Fungsinya **bukan** `SECURITY DEFINER`: ia berjalan dengan hak pemanggil, jadi RLS tetap berlaku, ditambah pemeriksaan keanggotaan di awal fungsi |
+| Laporan harian | `laporan_harian` (migrasi 9): hanya mengembalikan angka (tanggal, kantong, jumlah, banyak transaksi), tanpa catatan atau pencatat. Berjalan dengan hak pemanggil, jadi RLS tetap berlaku: kalau kelak ada transaksi pribadi (Tahap 4), cukup policy RLS yang menyembunyikannya dan angka laporan ikut menyesuaikan |
 
 ### Batas-batas (migrasi 4), supaya satu akun nakal tidak bisa membanjiri database
 
@@ -265,11 +268,11 @@ drop function if exists public.ringkasan_kantong(uuid);
 drop schema if exists private cascade;
 ```
 
-Lalu jalankan lagi migrasi 1 sampai 8 berurutan.
+Lalu jalankan lagi migrasi 1 sampai 9 berurutan.
 
 ## 6. Kalau aplikasi bilang "Database belum siap"
 
-- Pastikan migrasi 1 sampai 8 sudah dijalankan **berurutan** tanpa error.
+- Pastikan migrasi 1 sampai 9 sudah dijalankan **berurutan** tanpa error.
 - Kalau fungsi/tabel baru dibuat tetapi API belum mengenalinya (pesan
   seperti *"could not find the function ... in the schema cache"*), jalankan
   ini untuk memuat ulang daftar API (saya tidak sepenuhnya yakin ini

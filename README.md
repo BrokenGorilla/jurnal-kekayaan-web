@@ -202,8 +202,8 @@ src/
 
 supabase/
 ├── README.md                 Urutan menjalankan SQL + penjelasan + cara memeriksa
-├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 8)
-└── tests/uji_privasi.sql     Uji otomatis: 230 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB
+├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 9)
+└── tests/uji_privasi.sql     Uji otomatis: 270 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB, laporan
 
 docs/
 ├── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + tiga akun)

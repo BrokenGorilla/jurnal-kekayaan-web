@@ -4,10 +4,10 @@ import { pakaiContohKantong } from "@/app/kantong/actions";
 import { tambahTransaksi } from "@/app/transaksi/actions";
 import AnggotaHeader from "@/components/AnggotaHeader";
 import BarisCincinKantong from "@/components/BarisCincinKantong";
-import BarisTransaksi, {
-  isianTransaksi,
-  type DataTransaksi,
-} from "@/components/BarisTransaksi";
+import { isianTransaksi } from "@/components/BarisTransaksi";
+import DaftarTransaksi, {
+  type DataTransaksiLembar,
+} from "@/components/DaftarTransaksi";
 import FormAksi from "@/components/FormAksi";
 import Hero from "@/components/Hero";
 import PesanGalat from "@/components/PesanGalat";
@@ -23,6 +23,7 @@ import {
   JUMLAH_TRANSAKSI_TAMPIL,
   MAKS_TRANSAKSI,
 } from "@/lib/konstanta";
+import { buatPenulisPencatat } from "@/lib/pencatat";
 import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
 import {
   sisaHariBulan,
@@ -60,6 +61,7 @@ type BarisTransaksiDb = {
   catatan: string | null;
   tanggal: string;
   dicatat_oleh: string | null;
+  dibuat_pada: string;
 };
 
 // Beranda (hanya untuk yang sudah login): pemakaian tiap kantong terhadap
@@ -104,7 +106,7 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
     supabase.rpc("ringkasan_kantong", { p_rumah_tangga_id: aktif.id }),
     supabase
       .from("transaksi")
-      .select("id, kantong_id, jumlah, catatan, tanggal, dicatat_oleh")
+      .select("id, kantong_id, jumlah, catatan, tanggal, dicatat_oleh, dibuat_pada")
       .eq("rumah_tangga_id", aktif.id)
       .order("tanggal", { ascending: false })
       .order("dibuat_pada", { ascending: false })
@@ -135,17 +137,14 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
   const kartuUrut = urutPersenTertinggi(kartu);
 
   // Nama pencatat per id pengguna.
+  const daftarPencatat = (pencatatHasil.data ?? []) as {
+    id_pengguna: string;
+    nama: string;
+  }[];
   const namaPencatat = new Map<string, string>(
-    ((pencatatHasil.data ?? []) as { id_pengguna: string; nama: string }[]).map(
-      (p) => [p.id_pengguna, p.nama],
-    ),
+    daftarPencatat.map((p) => [p.id_pengguna, p.nama]),
   );
-  function tulisPencatat(id: string | null): string {
-    if (id === null) return "akun yang sudah dihapus";
-    const nama = namaPencatat.get(id);
-    if (id === user.id) return `${nama ?? "Anda"} (Anda)`;
-    return nama ?? "mantan anggota";
-  }
+  const tulisPencatat = buatPenulisPencatat(daftarPencatat, user.id);
 
   // Nama anggota untuk lingkaran inisial di header (pengguna sendiri dulu).
   // Hanya huruf pertamanya yang tampil; email tidak pernah ditampilkan.
@@ -156,8 +155,7 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
       .map(([, nama]) => nama),
   ];
 
-  const namaKantong = new Map(kantong.map((k) => [k.id, k.nama]));
-  const daftarTransaksi: DataTransaksi[] = (
+  const daftarTransaksi: DataTransaksiLembar[] = (
     (transaksiHasil.data ?? []) as BarisTransaksiDb[]
   ).map((t) => ({
     id: t.id,
@@ -165,9 +163,15 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
     jumlah: t.jumlah,
     catatan: t.catatan,
     tanggal: t.tanggal,
+    dibuat_pada: t.dibuat_pada,
     pencatat: tulisPencatat(t.dicatat_oleh),
   }));
   const pilihanKantong = kantong.map((k) => ({ id: k.id, nama: k.nama }));
+  const kantongLembar = kantong.map((k) => ({
+    id: k.id,
+    nama: k.nama,
+    limit_bulanan: k.limit_bulanan,
+  }));
   const jumlahTransaksi = jumlahTransaksiHasil.count ?? daftarTransaksi.length;
   const batasTercapai = jumlahTransaksi >= MAKS_TRANSAKSI;
 
@@ -320,33 +324,24 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
               sudah dijalankan, lalu muat ulang halaman.
             </PesanGalat>
           )}
-          {!transaksiHasil.error && daftarTransaksi.length === 0 && (
+          {!transaksiHasil.error && daftarTransaksi.length > 0 && (
             <p className="text-sm text-teks-sekunder">
-              Belum ada transaksi. Catat pengeluaran pertama Anda di atas.
+              {daftarTransaksi.length < jumlahTransaksi
+                ? `Menampilkan ${daftarTransaksi.length} yang terbaru. `
+                : ""}
+              Ketuk transaksi untuk melihat rincian, memindahkan, mengubah, atau
+              menghapusnya. Semua anggota rumah tangga boleh melakukannya.
             </p>
           )}
-          {daftarTransaksi.length > 0 && (
-            <>
-              <p className="text-sm text-teks-sekunder">
-                {daftarTransaksi.length < jumlahTransaksi
-                  ? `Menampilkan ${daftarTransaksi.length} yang terbaru. `
-                  : ""}
-                Semua anggota rumah tangga boleh mengubah dan menghapus
-                transaksi.
-              </p>
-              <ul className="divide-y divide-latar overflow-hidden rounded-kartu bg-white shadow-sm shadow-teal-gelap/5">
-                {daftarTransaksi.map((t) => (
-                  <BarisTransaksi
-                    key={t.id}
-                    transaksi={t}
-                    namaKantong={namaKantong.get(t.kantong_id) ?? "Kantong"}
-                    kantong={pilihanKantong}
-                    hariIni={hariIni}
-                    rumahTanggaId={aktif.id}
-                  />
-                ))}
-              </ul>
-            </>
+          {!transaksiHasil.error && (
+            <DaftarTransaksi
+              namaDaftar="Transaksi terbaru"
+              transaksi={daftarTransaksi}
+              kantong={kantongLembar}
+              rumahTanggaId={aktif.id}
+              hariIni={hariIni}
+              kosong="Belum ada transaksi. Catat pengeluaran pertama Anda di atas."
+            />
           )}
         </div>
       )}

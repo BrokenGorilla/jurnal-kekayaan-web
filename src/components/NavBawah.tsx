@@ -8,7 +8,8 @@
 // "use client" karena perlu tahu alamat halaman sekarang (usePathname) untuk
 // menandai tab yang aktif, dan untuk bersembunyi di halaman Masuk/Daftar/Mulai.
 //
-// MENAMBAH TAB BARU (mis. "Laporan"): cukup tambahkan satu objek ke ITEM_NAV
+// Urutan sekarang (sama dengan v1): Beranda | Kantong | + | Laporan | Rencana.
+// MENAMBAH TAB BARU: cukup tambahkan satu objek ke ITEM_NAV
 // di bawah, pada urutan yang diinginkan. Komponen di bawahnya tidak perlu
 // diubah: jumlah kolom mengikuti panjang daftar. Jangan menambah tab yang
 // halamannya belum ada.
@@ -61,6 +62,19 @@ const ITEM_NAV: ItemNav[] = [
     ),
   },
   {
+    id: "kantong",
+    label: "Kantong",
+    href: "/kantong",
+    aktifJika: (alamat) => alamat.startsWith("/kantong"),
+    ikon: (
+      <Ikon>
+        <path d="M5 8h13.5a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V7" />
+        <path d="M5.5 8 16 4.5" />
+        <circle cx="16" cy="13.75" r="1.2" />
+      </Ikon>
+    ),
+  },
+  {
     // Catat: formulir ada di Beranda (#catat); bukan halaman tersendiri.
     id: "catat",
     label: "Catat",
@@ -83,15 +97,24 @@ const ITEM_NAV: ItemNav[] = [
     ),
   },
   {
-    id: "kantong",
-    label: "Kantong",
-    href: "/kantong",
-    aktifJika: (alamat) => alamat.startsWith("/kantong"),
+    id: "laporan",
+    label: "Laporan",
+    href: "/laporan",
+    aktifJika: (alamat) => alamat.startsWith("/laporan"),
     ikon: (
       <Ikon>
-        <path d="M5 8h13.5a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V7" />
-        <path d="M5.5 8 16 4.5" />
-        <circle cx="16" cy="13.75" r="1.2" />
+        <path d="M6 20v-7M12 20V5M18 20v-10" />
+      </Ikon>
+    ),
+  },
+  {
+    id: "rencana",
+    label: "Rencana",
+    href: "/rencana",
+    aktifJika: (alamat) => alamat.startsWith("/rencana"),
+    ikon: (
+      <Ikon>
+        <path d="M5 21V4M5 5h12l-2.5 4L17 13H5" />
       </Ikon>
     ),
   },
@@ -102,6 +125,8 @@ function adalahHalamanAplikasi(alamat: string): boolean {
   return (
     alamat === "/" ||
     alamat.startsWith("/kantong") ||
+    alamat.startsWith("/laporan") ||
+    alamat.startsWith("/rencana") ||
     alamat.startsWith("/undang")
   );
 }

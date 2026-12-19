@@ -1,13 +1,10 @@
-// Satu baris transaksi di daftar "Transaksi terbaru": jumlah, kantong,
-// tanggal, catatan, pencatat, serta bagian ubah dan hapus (bisa dibuka).
+// Isian formulir "Catat pengeluaran" di Beranda. (Baris transaksi yang bisa
+// diketuk, beserta lembar ubah/pindah/hapus, ada di DaftarTransaksi.tsx.)
 //
 // Semua anggota rumah tangga boleh mengubah dan menghapus transaksi (bukan
 // hanya pencatatnya). Itu keputusan produk; database mengizinkannya.
 
-import { hapusTransaksi, ubahTransaksi } from "@/app/transaksi/actions";
-import FormAksi, { type FieldForm } from "@/components/FormAksi";
-import IkonKantong from "@/components/IkonKantong";
-import { formatRupiah, formatTanggal } from "@/lib/format";
+import type { FieldForm } from "@/components/FormAksi";
 import { MAKS_CATATAN, TANGGAL_PALING_AWAL } from "@/lib/konstanta";
 
 export type DataTransaksi = {
@@ -64,73 +61,4 @@ export function isianTransaksi(
       defaultValue: t?.tanggal ?? hariIni,
     },
   ];
-}
-
-export default function BarisTransaksi({
-  transaksi: t,
-  namaKantong,
-  kantong,
-  hariIni,
-  rumahTanggaId,
-}: {
-  transaksi: DataTransaksi;
-  namaKantong: string;
-  kantong: PilihanKantong[];
-  hariIni: string;
-  rumahTanggaId: string;
-}) {
-  return (
-    <li className="p-4">
-      <div className="flex items-start gap-3">
-        {/* Ikon kotak 40px, radius 14px, latar mint. Ikonnya dipilih dari nama
-            kantong dan hanya hiasan (nama kantong tertulis di sebelahnya). */}
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-ikon bg-mint text-teal-gelap">
-          <IkonKantong nama={namaKantong} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="break-words font-bold text-tinta">{namaKantong}</p>
-          {t.catatan && (
-            <p className="break-words text-sm text-tinta">{t.catatan}</p>
-          )}
-          <p className="mt-0.5 break-words text-xs text-teks-sekunder">
-            {formatTanggal(t.tanggal)} · dicatat oleh {t.pencatat}
-          </p>
-        </div>
-        <p className="shrink-0 text-right font-bold text-tinta">
-          {formatRupiah(t.jumlah)}
-        </p>
-      </div>
-
-      <details className="mt-2">
-        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-teal-tengah">
-          Ubah atau hapus
-        </summary>
-        <div className="mt-2 space-y-4">
-          <FormAksi
-            action={ubahTransaksi}
-            tombol="Simpan perubahan"
-            hidden={{ rt: rumahTanggaId, transaksi_id: t.id }}
-            fields={isianTransaksi(kantong, hariIni, t)}
-          />
-          <details className="rounded-tombol bg-coral-pucat p-3">
-            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-teks-coral">
-              Hapus transaksi ini
-            </summary>
-            <div className="mt-2 space-y-3">
-              <p className="text-sm text-tinta">
-                Transaksi {formatRupiah(t.jumlah)} di “{namaKantong}” akan
-                dihapus dan tidak bisa dikembalikan. Yakin?
-              </p>
-              <FormAksi
-                action={hapusTransaksi}
-                tombol="Ya, hapus transaksi ini"
-                varian="bahaya"
-                hidden={{ rt: rumahTanggaId, transaksi_id: t.id }}
-              />
-            </div>
-          </details>
-        </div>
-      </details>
-    </li>
-  );
 }
