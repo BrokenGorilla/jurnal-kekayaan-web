@@ -1,14 +1,15 @@
 // Header: bar di bagian atas setiap halaman.
 // Berisi nama aplikasi dan label kecil "Mode demo" supaya pengguna
 // selalu ingat bahwa semua angka di aplikasi ini hanya data karangan.
+// Lebarnya mengikuti pembungkus di layout.tsx (tidak membatasi lebar sendiri).
 export default function Header() {
   return (
-    <header className="border-b border-slate-200 bg-white">
-      <div className="mx-auto flex w-full max-w-md items-center justify-between gap-2 px-4 py-3">
-        <span className="text-base font-semibold text-emerald-700">
+    <header>
+      <div className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1.5 py-3">
+        <span className="whitespace-nowrap text-base font-extrabold text-teal-gelap">
           Jurnal Kekayaan
         </span>
-        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-medium leading-none text-amber-800">
+        <span className="whitespace-nowrap rounded-full bg-kuning-pucat px-3 py-1.5 text-xs font-semibold leading-none text-teks-kuning">
           Mode demo: pakai data karangan
         </span>
       </div>

@@ -10,7 +10,7 @@
 
 import { useActionState, useId } from "react";
 import type { HasilAksi } from "@/lib/aksi";
-import { kelasInput, kelasTombol } from "@/components/gaya";
+import { kelasInput, kelasPesan, kelasTombol } from "@/components/gaya";
 
 export type FieldForm = {
   name: string;
@@ -57,7 +57,7 @@ export default function FormAksi({
   const idDasar = useId();
 
   return (
-    <form action={formAction} className="space-y-3">
+    <form action={formAction} className="space-y-4">
       {Object.entries(hidden ?? {}).map(([nama, nilai]) => (
         <input key={nama} type="hidden" name={nama} value={nilai} />
       ))}
@@ -71,18 +71,22 @@ export default function FormAksi({
             ? state.nilai[f.name] === "on"
             : (f.defaultChecked ?? false);
           return (
-            <label key={f.name} htmlFor={id} className="flex gap-3 text-sm">
+            <label
+              key={f.name}
+              htmlFor={id}
+              className="flex min-h-11 items-start gap-3 py-1 text-sm"
+            >
               <input
                 id={id}
                 name={f.name}
                 type="checkbox"
                 defaultChecked={tercentang}
-                className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-600"
+                className="mt-0.5 h-6 w-6 shrink-0 accent-teal-gelap"
               />
               <span>
-                <span className="font-medium">{f.label}</span>
+                <span className="font-semibold text-tinta">{f.label}</span>
                 {f.petunjuk && (
-                  <span className="block text-xs text-slate-500">
+                  <span className="block text-xs text-teks-sekunder">
                     {f.petunjuk}
                   </span>
                 )}
@@ -94,7 +98,7 @@ export default function FormAksi({
         if (f.tipe === "pilihan") {
           return (
             <div key={f.name}>
-              <label htmlFor={id} className="mb-1 block text-sm font-medium">
+              <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-tinta">
                 {f.label}
               </label>
               <select
@@ -111,7 +115,7 @@ export default function FormAksi({
                 ))}
               </select>
               {f.petunjuk && (
-                <p className="mt-1 text-xs text-slate-500">{f.petunjuk}</p>
+                <p className="mt-1 text-xs text-teks-sekunder">{f.petunjuk}</p>
               )}
             </div>
           );
@@ -120,7 +124,7 @@ export default function FormAksi({
         if (f.tipe === "tanggal") {
           return (
             <div key={f.name}>
-              <label htmlFor={id} className="mb-1 block text-sm font-medium">
+              <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-tinta">
                 {f.label}
               </label>
               <input
@@ -134,7 +138,7 @@ export default function FormAksi({
                 className={kelasInput}
               />
               {f.petunjuk && (
-                <p className="mt-1 text-xs text-slate-500">{f.petunjuk}</p>
+                <p className="mt-1 text-xs text-teks-sekunder">{f.petunjuk}</p>
               )}
             </div>
           );
@@ -142,7 +146,7 @@ export default function FormAksi({
 
         return (
           <div key={f.name}>
-            <label htmlFor={id} className="mb-1 block text-sm font-medium">
+            <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-tinta">
               {f.label}
             </label>
             <input
@@ -160,25 +164,19 @@ export default function FormAksi({
               className={kelasInput}
             />
             {f.petunjuk && (
-              <p className="mt-1 text-xs text-slate-500">{f.petunjuk}</p>
+              <p className="mt-1 text-xs text-teks-sekunder">{f.petunjuk}</p>
             )}
           </div>
         );
       })}
 
       {state.galat && (
-        <p
-          role="alert"
-          className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
-        >
+        <p role="alert" className={kelasPesan.galat}>
           {state.galat}
         </p>
       )}
       {state.sukses && (
-        <p
-          role="status"
-          className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
-        >
+        <p role="status" className={kelasPesan.sukses}>
           {state.sukses}
         </p>
       )}

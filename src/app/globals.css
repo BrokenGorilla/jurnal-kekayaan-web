@@ -1,19 +1,134 @@
 @import "tailwindcss";
 
-/* Warna dasar aplikasi. Satu tempat saja agar mudah diganti nanti. */
-:root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+/*
+ * TOKEN DESAIN "Jurnal Kekayaan v1" — satu-satunya tempat warna, huruf, dan
+ * bentuk didefinisikan. Layar baru cukup memakai nama-nama ini, misalnya
+ * `bg-teal-gelap`, `text-tinta`, `rounded-kartu`; jangan menulis kode warna
+ * (#xxxxxx) langsung di komponen.
+ *
+ * `@theme` adalah fitur Tailwind v4: setiap `--color-xxx` otomatis menjadi
+ * kelas `bg-xxx` / `text-xxx` / `border-xxx`, dan setiap `--radius-xxx`
+ * menjadi `rounded-xxx`.
+ */
+@theme {
+  /* Warna */
+  --color-teal-gelap: #042f34; /* tombol utama, hero, navigasi aktif */
+  --color-teal-tengah: #0e5a55; /* garis fokus, tautan */
+  --color-tinta: #16232b; /* teks utama */
+  --color-teks-sekunder: #4a5a60; /* teks pendukung */
+  --color-mint: #b5f2db; /* label di atas teal, latar ikon */
+  --color-latar: #e4eef0; /* latar halaman, tombol sekunder */
+  --color-kuning: #ffc933; /* tombol "+" Catat */
+  --color-coral: #ff6b5b; /* aksen (bukan untuk teks kecil) */
+  --color-kuning-pucat: #fff1c7; /* kartu mendekati limit */
+  --color-teks-kuning: #7a5800; /* teks di atas kuning-pucat */
+  --color-coral-pucat: #ffe1dd; /* kartu melewati limit, aksi bahaya */
+  --color-teks-coral: #b3261e; /* teks di atas coral-pucat */
+  --color-hijau-ok: #1f9e7a; /* bilah aman */
+  /* Turunan (bukan dari v1): garis kotak isian. Kontras 3,4:1 di atas putih,
+     supaya batas kotak isian terlihat (syarat WCAG 1.4.11). */
+  --color-garis-isian: #7b8e94;
+  /* Laporan: titik kalender "lewat jatah" dan batang kosong. */
+  --color-kuning-titik: #d99a00;
+  --color-batang-kosong: #d3dfe2;
+
+  /* Bentuk */
+  --radius-kartu: 22px;
+  --radius-hero: 26px;
+  --radius-tombol: 16px;
+  --radius-ikon: 14px;
+
+  /* Huruf (diisi oleh next/font di layout.tsx) */
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+/* Gradien hero (135deg, sesuai v1). Ditulis sebagai kelas biasa karena
+   gradien tidak punya "slot" di tema Tailwind.
+   Ukuran 160% membuat ujung mint paling terang (#7CC9B0) jatuh di LUAR kartu,
+   sehingga teks putih tidak pernah berada di atas warna terang itu (putih di
+   atas #7CC9B0 hanya 1,94:1, di bawah batas AA 4,5:1). Kilau mint tetap
+   tampil di sudut kanan atas, area yang memang tanpa teks. */
+.latar-hero {
+  background-color: var(--color-teal-gelap);
+  background-image:
+    radial-gradient(
+      circle at 100% 0%,
+      rgb(124 201 176 / 0.4),
+      transparent 42%
+    ),
+    linear-gradient(135deg, #042f34 0%, #0e5a55 58%, #7cc9b0 100%);
+  background-size: 100% 100%, 160% 160%;
+  background-position: 0 0, 0 0;
+  background-repeat: no-repeat;
+}
+
+html {
+  background: var(--color-latar);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background: var(--color-latar);
+  color: var(--color-tinta);
+  font-family: var(--font-sans);
+  /* Angka sejajar (lebar sama) di seluruh aplikasi. */
+  font-variant-numeric: tabular-nums;
+}
+
+/* Garis fokus keyboard: terlihat di semua elemen yang bisa difokus. */
+:focus-visible {
+  outline: 3px solid var(--color-teal-tengah);
+  outline-offset: 2px;
+}
+
+/* Loncat halus ke #catat hanya untuk yang tidak keberatan dengan gerakan. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Hormati pengguna yang meminta gerakan dikurangi: matikan semua animasi
+   dan transisi. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Lembar bawah (bottom sheet) di Beranda: elemen <dialog> yang menempel di
+   dasar layar, selebar kolom isi (480px) dan rata tengah. */
+dialog.lembar {
+  position: fixed;
+  inset: auto 0 0 0;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 480px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  border: 0;
+  padding: 0;
+  border-radius: var(--radius-hero) var(--radius-hero) 0 0;
+  background: #fff;
+  color: var(--color-tinta);
+}
+
+dialog.lembar::backdrop {
+  background: rgb(22 35 43 / 0.55);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.lembar[open] {
+    animation: lembar-naik 0.22s ease-out;
+  }
+  @keyframes lembar-naik {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+  }
 }

@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import type { FormState } from "@/app/auth/actions";
+import { kelasInput, kelasPesan, kelasTombol } from "@/components/gaya";
 
 type Props = {
   mode: "masuk" | "daftar";
@@ -14,10 +15,6 @@ type Props = {
   // Pesan awal (misalnya jika tautan email gagal) dari alamat halaman.
   galatAwal?: string;
 };
-
-const kelasInput =
-  "h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base " +
-  "outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200";
 
 export default function AuthForm({ mode, action, galatAwal }: Props) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(
@@ -30,7 +27,7 @@ export default function AuthForm({ mode, action, galatAwal }: Props) {
   return (
     <form action={formAction} className="space-y-4" noValidate>
       <div>
-        <label htmlFor="email" className="mb-1 block text-sm font-medium">
+        <label htmlFor="email" className="mb-1.5 block text-sm font-semibold text-tinta">
           Email
         </label>
         <input
@@ -46,7 +43,7 @@ export default function AuthForm({ mode, action, galatAwal }: Props) {
       </div>
 
       <div>
-        <label htmlFor="password" className="mb-1 block text-sm font-medium">
+        <label htmlFor="password" className="mb-1.5 block text-sm font-semibold text-tinta">
           Kata sandi
         </label>
         <input
@@ -59,13 +56,13 @@ export default function AuthForm({ mode, action, galatAwal }: Props) {
           className={kelasInput}
         />
         {adalahDaftar && (
-          <p className="mt-1 text-xs text-slate-500">Minimal 8 karakter.</p>
+          <p className="mt-1 text-xs text-teks-sekunder">Minimal 8 karakter.</p>
         )}
       </div>
 
       {adalahDaftar && (
         <div>
-          <label htmlFor="ulangi" className="mb-1 block text-sm font-medium">
+          <label htmlFor="ulangi" className="mb-1.5 block text-sm font-semibold text-tinta">
             Ulangi kata sandi
           </label>
           <input
@@ -80,35 +77,25 @@ export default function AuthForm({ mode, action, galatAwal }: Props) {
       )}
 
       {galat && (
-        <p
-          role="alert"
-          className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
-        >
+        <p role="alert" className={kelasPesan.galat}>
           {galat}
         </p>
       )}
       {state.sukses && (
-        <p
-          role="status"
-          className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
-        >
+        <p role="status" className={kelasPesan.sukses}>
           {state.sukses}
         </p>
       )}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="h-12 w-full rounded-xl bg-emerald-600 text-base font-semibold text-white active:bg-emerald-700 disabled:opacity-60"
-      >
+      <button type="submit" disabled={pending} className={kelasTombol.utama}>
         {pending ? "Memproses..." : adalahDaftar ? "Daftar" : "Masuk"}
       </button>
 
-      <p className="text-center text-sm text-slate-600">
+      <p className="text-center text-sm text-teks-sekunder">
         {adalahDaftar ? "Sudah punya akun? " : "Belum punya akun? "}
         <Link
           href={adalahDaftar ? "/masuk" : "/daftar"}
-          className="font-semibold text-emerald-700 underline"
+          className="inline-block py-3 font-semibold text-teal-tengah underline"
         >
           {adalahDaftar ? "Masuk" : "Daftar"}
         </Link>

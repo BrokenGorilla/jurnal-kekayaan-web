@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bacaRupiah,
+  formatJam,
   formatRupiah,
   pesanGalatRupiah,
   periksaRupiah,
@@ -83,5 +84,14 @@ describe("formatRupiah", () => {
     for (const n of [0, 7, 999, 1000, 25_000, 1_234_567, 1_000_000_000]) {
       expect(bacaRupiah(formatRupiah(n))).toBe(n);
     }
+  });
+});
+
+describe("formatJam (zona Jakarta)", () => {
+  it("mengubah UTC ke WIB (+7)", () => {
+    expect(formatJam("2026-12-19T03:15:00Z")).toBe("10.15");
+  });
+  it("lintas tengah malam: 17.30 UTC = 00.30 WIB hari berikutnya", () => {
+    expect(formatJam("2026-12-18T17:30:00Z")).toBe("00.30");
   });
 });

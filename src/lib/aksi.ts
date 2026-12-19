@@ -70,6 +70,8 @@ export function terjemahkanGalatDb(error: {
       return "Rumah tangga ini sudah mencapai batas 1.000 transaksi. Hapus transaksi lama dulu.";
     case "kolom_terkunci":
       return "Kolom itu tidak boleh diubah.";
+    case "rentang_tidak_valid":
+      return "Rentang tanggal laporan tidak valid. Muat ulang halaman.";
     case "sudah_ada_kantong":
       return "Rumah tangga ini sudah punya kantong. Contoh hanya bisa dipakai saat belum ada kantong.";
   }
