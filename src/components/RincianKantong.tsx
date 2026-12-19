@@ -1,6 +1,6 @@
 // Rincian satu kantong: tulisan status dan satu bilah per periode
 // (harian / mingguan / bulanan) dengan terpakai, limit, dan sisa.
-// Dipakai di lembar bawah Beranda. Hanya menggambar; angka dan aturan status
+// Dipakai di halaman detail kantong (/kantong/[id]). Hanya menggambar; angka dan aturan status
 // datang dari src/lib/anggaran.ts.
 //
 // Warna TIDAK dipakai sendirian: status selalu tertulis, dan tiap bilah

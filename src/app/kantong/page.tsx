@@ -223,7 +223,13 @@ export default async function HalamanKantong({
             // auto-rows-fr: semua baris grid sama tinggi, tidak ada lubang.
             <ul className="grid auto-rows-fr grid-cols-2 gap-3">
               {adaRingkasan
-                ? tampil.map((k) => <KartuPantau key={k.id} kantong={k} />)
+                ? tampil.map((k) => (
+                    <KartuPantau
+                      key={k.id}
+                      kantong={k}
+                      href={`/kantong/${k.id}?rt=${aktif.id}`}
+                    />
+                  ))
                 : tampil.map((k) => {
                     const asli = kantong.find((x) => x.id === k.id);
                     return (
