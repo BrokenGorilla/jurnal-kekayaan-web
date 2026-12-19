@@ -8,7 +8,9 @@ peringatan "mendekati/melebihi limit" untuk hari ini, minggu ini, dan bulan
 ini menurut waktu Jakarta (WIB). Satu pengguna kini hanya boleh punya satu
 rumah tangga. Sebelumnya: Tahap 2 (rumah tangga, kode undangan, kantong,
 database dijaga RLS) dan Tahap 1 (kerangka, daftar/masuk, keluar).
-Transaksi pribadi dan fitur lain menyusul di Tahap 4.
+Semua transaksi rumah tangga terlihat oleh semua anggotanya. (Database sudah
+menyiapkan kolom `pribadi`, migrasi 11, tetapi aplikasi belum memakainya;
+lihat `supabase/README.md`.) Fitur Tahap 4 lainnya belum ada.
 
 Teknologi: Next.js (App Router, TypeScript), Tailwind CSS, Supabase, dan
 di-deploy ke Vercel. Tampilan mobile-first, bahasa Indonesia, mata uang Rupiah.
@@ -202,8 +204,8 @@ src/
 
 supabase/
 ├── README.md                 Urutan menjalankan SQL + penjelasan + cara memeriksa
-├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 9)
-└── tests/uji_privasi.sql     Uji otomatis: 270 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB, laporan
+├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 9, lalu 11; nomor 10 sengaja dikosongkan)
+└── tests/uji_privasi.sql     Uji otomatis: 377 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB, laporan, kolom pribadi
 
 docs/
 ├── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + tiga akun)
@@ -303,10 +305,13 @@ File konfigurasi di luar `src/`:
   bagian depan email satu sama lain (sudah begitu sebelumnya bagi pembuat
   lewat `daftar_anggota`). Bila pencatat sudah dikeluarkan, ditulis
   "mantan anggota"; bila akunnya dihapus, "akun yang sudah dihapus".
-- **Siap untuk "transaksi pribadi" di Tahap 4** tanpa membangunnya sekarang:
-  cukup menambah kolom (mis. `pribadi boolean`) dan mengubah policy `select`
-  agar transaksi pribadi hanya terlihat oleh `dicatat_oleh`. Rencananya ada di
-  komentar migrasi 7.
+- **Transaksi pribadi: disiapkan di database, TIDAK dipakai aplikasi.**
+  Migrasi 11 menambah kolom `pribadi`, policy yang menyembunyikan baris pribadi
+  dari anggota lain, dan fungsi agregat untuk angkanya. Keputusan produk:
+  aplikasi tidak memakainya, jadi **semua transaksi bersama dan terlihat semua
+  anggota rumah tangga**. Rancangan lama di komentar migrasi 7 ("cukup ganti
+  policy") ternyata tidak cukup, dan sudah digantikan oleh migrasi 11. Rincian
+  dan catatan kehati-hatian ada di `supabase/README.md`.
 - **Zona waktu WIB**: server (Vercel) dan database berjalan dengan UTC, dan
   00.00 WIB = 17.00 UTC hari sebelumnya, sehingga jam server membuat transaksi
   tengah malam masuk hari yang salah. Karena itu "hari ini", awal minggu

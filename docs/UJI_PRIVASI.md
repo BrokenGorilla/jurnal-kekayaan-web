@@ -19,22 +19,27 @@ Ada tiga bagian. Lakukan **A (otomatis)** dulu; **B (manual)** dan **C
 
 ## A. Uji otomatis (SQL)
 
-Syarat: migrasi 1 sampai 9 sudah dijalankan (lihat `supabase/README.md`).
+Syarat: migrasi 1 sampai 9 dan 11 sudah dijalankan (lihat `supabase/README.md`).
 
 1. Supabase → **SQL Editor** → **New query**.
 2. Tempel seluruh isi `supabase/tests/uji_privasi.sql` → **Run**.
 3. Hasilnya muncul sebagai **pesan error** (ini disengaja, supaya semua data
    uji dibatalkan dan database Anda tetap bersih). Baca baris pertamanya:
 
-   - `SEMUA 270 UJI LULUS` → **lulus**.
-   - `ADA n DARI 270 UJI GAGAL` → ada yang bermasalah. Cari baris yang
+   - `SEMUA 377 UJI LULUS` → **lulus**.
+   - `ADA n DARI 377 UJI GAGAL` → ada yang bermasalah. Cari baris yang
      diawali `[GAGAL]`; kirimkan kepada saya.
 
-Skrip ini membuat 7 pengguna palsu (baris sementara di `auth.users`) lalu
+Skrip ini membuat 10 pengguna palsu (baris sementara di `auth.users`) lalu
 "menyamar" sebagai tiap pengguna. Setelah selesai semuanya dibatalkan; tidak
 ada pengguna palsu tersisa. **Jalankan hanya di project Anda sendiri**, dan
 sebaiknya bukan saat ada orang lain sedang mendaftar (tabel pengguna
 disentuh sebentar sebelum dibatalkan).
+
+Catatan: bagian 10 skrip ini menguji perilaku kolom `pribadi` (migrasi 11) di
+tingkat database. **Aplikasi belum memakai fitur transaksi pribadi**: semua
+transaksi terlihat oleh semua anggota rumah tangga. Ujinya tetap berguna agar
+database aman bila kolom itu dipakai atau dipanggil langsung lewat API.
 
 Isi uji, ringkas:
 
@@ -257,7 +262,7 @@ membuka satu tempat lagi.
 
 | Pemeriksaan | Lulus bila |
 | --- | --- |
-| A. Uji otomatis | `SEMUA 270 UJI LULUS` |
+| A. Uji otomatis | `SEMUA 377 UJI LULUS` |
 | B1 langkah 7-10 | Tidak pernah terlihat data rumah tangga lain |
 | B2 langkah 3-5 | Tidak ada tombol "Buat / gabung rumah tangga lain"; `/mulai` hanya menjelaskan |
 | B2 langkah 8 | "Kode ini sudah dipakai" |
