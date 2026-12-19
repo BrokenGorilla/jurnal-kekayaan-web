@@ -288,6 +288,24 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
         </div>
       )}
 
+      {/* Pintu masuk ke mode email SIMULASI (data karangan). */}
+      {kantong.length > 0 && (
+        <Link
+          href={`/email?rt=${aktif.id}`}
+          className={kelasKartu + " flex min-h-14 items-center justify-between gap-3"}
+        >
+          <span>
+            <span className="block font-bold">Tarik dari email</span>
+            <span className="block text-xs text-teks-sekunder">
+              Coba catat dari struk email contoh
+            </span>
+          </span>
+          <span className="whitespace-nowrap rounded-full bg-kuning px-2.5 py-1 text-[11px] font-extrabold uppercase leading-none tracking-wide text-teal-gelap">
+            Simulasi
+          </span>
+        </Link>
+      )}
+
       {/* Catat pengeluaran: butuh minimal satu kantong. Tombol "+" di
           navigasi bawah menuju bagian ini (#catat). */}
       {kantong.length > 0 && (
