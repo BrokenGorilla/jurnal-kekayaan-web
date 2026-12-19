@@ -2,18 +2,156 @@
 
 Dasbor budget keluarga per kantong (**demo, memakai data karangan**).
 
-Status: **Tahap 3** — pencatatan pengeluaran (transaksi manual) per kantong
-dan dashboard pemakaian: terpakai vs limit, bilah kemajuan, sisa, dan
-peringatan "mendekati/melebihi limit" untuk hari ini, minggu ini, dan bulan
-ini menurut waktu Jakarta (WIB). Satu pengguna kini hanya boleh punya satu
-rumah tangga. Sebelumnya: Tahap 2 (rumah tangga, kode undangan, kantong,
-database dijaga RLS) dan Tahap 1 (kerangka, daftar/masuk, keluar).
-Semua transaksi rumah tangga terlihat oleh semua anggotanya. (Database sudah
-menyiapkan kolom `pribadi`, migrasi 11, tetapi aplikasi belum memakainya;
-lihat `supabase/README.md`.) Fitur Tahap 4 lainnya belum ada.
+Yang sudah ada sekarang: daftar dan masuk, rumah tangga (sampai 4 anggota,
+diundang dengan kode), kantong dengan limit, pencatatan pengeluaran, pantauan
+pemakaian terhadap limit (hari ini, minggu ini, bulan ini menurut waktu
+Jakarta/WIB), laporan mingguan dan bulanan, dan **mode email simulasi**
+(mencatat pengeluaran dari email contoh karangan). Semua transaksi terlihat
+oleh semua anggota rumah tangga. Menu "Rencana" masih halaman penanda
+("Segera hadir"). Yang belum ada tercantum jujur di
+[Rencana pasca-proyek](#rencana-pasca-proyek).
 
 Teknologi: Next.js (App Router, TypeScript), Tailwind CSS, Supabase, dan
 di-deploy ke Vercel. Tampilan mobile-first, bahasa Indonesia, mata uang Rupiah.
+
+Isi: [Cara memakai](#cara-memakai) ·
+[Mode demo](#mode-demo-pakai-data-karangan) ·
+[Diagram solusi](#diagram-solusi) ·
+[1. Menjalankan](#1-menjalankan-di-komputer-sendiri) ·
+[2. Supabase](#2-yang-perlu-dilakukan-di-supabase) ·
+[3. Vercel](#3-yang-perlu-dilakukan-di-vercel) ·
+[4. Peta file](#4-peta-file-apa-isi-tiap-file) ·
+[5. Keputusan teknis](#5-keputusan-teknis-singkat) ·
+[Rencana pasca-proyek](#rencana-pasca-proyek)
+
+---
+
+## Cara memakai
+
+Panduan ini untuk pengguna biasa; tidak perlu tahu cara membuat program.
+
+1. **Daftar.** Buka alamat aplikasi, pilih *Daftar*, isi email dan kata sandi
+   (minimal 8 karakter). Jika aplikasi meminta konfirmasi email, klik tautan
+   di email yang dikirim, lalu *Masuk*.
+2. **Buat atau gabung rumah tangga.** Akun baru akan diminta memilih:
+   *buat rumah tangga baru* (beri nama), atau *gabung dengan kode undangan*
+   dari pembuat rumah tangga. Satu akun hanya boleh berada di satu rumah
+   tangga.
+3. **Siapkan kantong.** Kantong adalah pos pengeluaran dengan batas bulanan
+   (limit), misalnya Makan atau Transportasi. Di Beranda, tekan **Pakai contoh
+   kantong** untuk 9 kantong siap pakai, atau buat sendiri lewat *Kelola
+   kantong*. Limit dan nama bisa diubah kapan saja.
+4. **Catat pengeluaran.** Tekan tombol **+ Catat** di bawah, pilih kantong,
+   isi jumlah (angka bulat Rupiah, misalnya `25000` atau `25.000`), catatan
+   (boleh kosong), dan tanggal. Tanggal tidak boleh di masa depan.
+5. **Pantau.** Beranda menunjukkan sisa bulan ini dan cincin persen tiap
+   kantong. Kuning berarti mendekati limit (90% ke atas), merah berarti
+   sudah mencapai atau melebihi limit. Kantong bertanda "variabel" juga
+   dipantau per hari dan per minggu. Menu **Kantong** memuat kartu tiap
+   kantong beserta halaman rinciannya; menu **Laporan** menampilkan belanja
+   per minggu dan per bulan.
+6. **Koreksi.** Ketuk sebuah transaksi untuk melihat rincian, memindahkan ke
+   kantong lain, mengubah, atau menghapusnya. Semua anggota rumah tangga
+   boleh melakukannya, bukan hanya yang mencatat.
+7. **Undang keluarga.** Ketuk lingkaran inisial anggota di Beranda untuk
+   membuka halaman Anggota. Pembuat rumah tangga bisa membuat kode undangan
+   (sekali pakai, berlaku 7 hari), membatalkannya, dan mengeluarkan anggota.
+   Maksimal 4 anggota.
+8. **Tarik email (simulasi).** Di Beranda, ketuk kartu **Tarik dari email**
+   (berlabel *SIMULASI*). Anda akan melihat enam email karangan (struk kopi,
+   ojek, token listrik, belanja, langganan, apotek) dengan tanggal yang
+   selalu baru. Ketuk **Tarik jadi transaksi** pada salah satunya: kantong,
+   jumlah, catatan, dan tanggal sudah terisi dari email. Kantong hanyalah
+   **saran**; ganti bila tidak cocok, periksa isiannya, lalu **Simpan
+   transaksi**. Transaksinya muncul di Beranda dan Laporan seperti catatan
+   biasa, dan email itu ditandai **Sudah ditarik**. Tidak ada email
+   sungguhan yang dibaca: ini hanya untuk mencoba alurnya.
+
+Bila ada pesan galat berwarna merah, bacalah: pesannya menyebut apa yang
+perlu diperbaiki (misalnya jumlah terlalu besar atau kantong sudah dihapus).
+
+## Mode demo: pakai data karangan
+
+Aplikasi ini adalah **demo**. Label "Mode demo: pakai data karangan" tampil di
+setiap halaman, dan itu sungguh-sungguh:
+
+- **Jangan memasukkan data keuangan asli.** Pakai nama, angka, dan email
+  karangan. Rencananya data asli kelak disimpan di project Supabase yang
+  terpisah (lihat [Rencana pasca-proyek](#rencana-pasca-proyek)).
+- **Kantong contoh** (9 kantong, dengan asumsi gaji UMP Jakarta
+  Rp5.730.000 per bulan) dibuat dengan satu tombol di Beranda.
+- **Email simulasi** adalah enam email karangan dengan merek dan nama fiktif
+  dan alamat `example.com` (domain yang memang disediakan untuk contoh).
+  Tanggalnya dihitung dari "hari ini" menurut WIB. Tebakan kantong hanya
+  saran. Menyimpannya memakai jalur yang sama dengan formulir catat biasa
+  (aksi `tambahTransaksi`), sehingga aturan dan penjagaan database yang sama
+  berlaku. Kodenya: `src/lib/email-simulasi.ts` (+ tes) dan `src/app/email/`.
+- Uji otomatis database memakai akun palsu berdomain `uji.invalid`.
+- Fitur belum ada di mana pun di aplikasi yang tidak tercantum di atas:
+  misalnya tarik email sungguhan, notifikasi, dan Rencana keuangan.
+
+## Diagram solusi
+
+```mermaid
+flowchart TB
+    P["Pengguna<br/>(HP / browser)"]
+
+    subgraph V["Vercel: Next.js (region Singapura)"]
+        direction TB
+        SA["Halaman dan Server Action<br/>(kode berjalan di server)"]
+        PX["proxy.ts: menyegarkan sesi,<br/>mengarahkan tamu ke /masuk"]
+    end
+
+    subgraph S["Supabase"]
+        direction TB
+        AU["Auth<br/>(email + kata sandi)"]
+        DB[("Postgres<br/>RLS di setiap tabel")]
+    end
+
+    P -- "HTTPS" --> PX --> SA
+    SA -- "login / daftar" --> AU
+    SA -- "kunci anon + token login pengguna" --> DB
+    AU -. "menerbitkan token sesi (cookie)" .-> P
+
+    subgraph N["Catatan keamanan"]
+        direction TB
+        N1["1. RLS aktif di setiap tabel"]
+        N2["2. GRANT hanya untuk authenticated"]
+        N3["3. Fungsi pembaca angka SECURITY INVOKER"]
+        N4["4. Tanpa kunci service_role"]
+        N5["5. Kode undangan 16 hex, sekali pakai, 7 hari"]
+        N1 ~~~ N2 ~~~ N3 ~~~ N4 ~~~ N5
+    end
+    DB -.- N
+```
+
+Cara membaca: pengguna hanya berbicara dengan aplikasi di Vercel. Aplikasi
+menyambung ke Supabase dengan kunci **anon** (publik) ditambah identitas login
+pengguna itu sendiri, sehingga **database sendirilah yang memutuskan** baris
+mana yang boleh dilihat. Kalau kode aplikasi salah sekalipun, aturan di
+database tetap berlaku.
+
+Catatan keamanan, dengan penjelasan jujur:
+
+1. **RLS di setiap tabel**: `rumah_tangga`, `anggota_rumah_tangga`,
+   `kode_undangan`, `kantong`, `transaksi`, dan tabel percobaan gabung.
+2. **`GRANT` hanya untuk `authenticated`**: pengunjung belum login tidak punya
+   izin apa pun atas tabel dan fungsi.
+3. **`SECURITY INVOKER` untuk fungsi pembaca angka** (`ringkasan_kantong`,
+   `laporan_harian`, `pakai_contoh_kantong`): berjalan dengan hak pemanggil,
+   jadi RLS tetap berlaku. Fungsi lain **sengaja `SECURITY DEFINER`** karena
+   memang butuh hak lebih (membuat dan bergabung ke rumah tangga, kode
+   undangan, kelola anggota, penjaga trigger, dan satu fungsi di migrasi 11
+   yang belum dipakai aplikasi). Daftarnya ada di `supabase/migrations/` dan
+   `supabase/README.md`; aturan keanggotaan diuji di `supabase/tests/`.
+4. **Tanpa `service_role`**: kunci itu tidak ada di kode, riwayat git, maupun
+   konfigurasi yang dibutuhkan.
+5. **Kode undangan**: 16 karakter acak 0-9/A-F, sekali pakai, berlaku 7 hari,
+   dengan batas percobaan salah (10 kali per 15 menit per pengguna).
+   Kompromi yang diketahui: kode disimpan apa adanya (lihat bagian 5).
+
+Region Singapura diatur di dashboard Vercel (tidak ada `vercel.json` di repo
+ini), jadi periksa pengaturannya di sana.
 
 ---
 
@@ -161,6 +299,7 @@ src/
 │   ├── format.test.ts        Tes unit pembaca Rupiah (`npm test`)
 │   ├── konstanta.test.ts     Tes unit aturan catatan & nama (`npm test`)
 │   ├── waktu.ts              "Hari ini" menurut Jakarta (WIB), bukan jam server
+│   ├── email-simulasi.ts     6 email karangan (example.com), tanggal relatif WIB, tebakan kantong, tanda "sudah ditarik" (+ tes)
 │   ├── tampilan.ts           Pembantu tampilan murni: ikon dari nama kantong, periode terparah, urutan, sisa hari (+ tes)
 │   ├── anggaran.ts           Status limit (aman / mendekati ≥90% / melebihi ≥100%) & periode kantong
 │   ├── aksi.ts               Tipe hasil formulir + penerjemah galat database ke bahasa Indonesia
@@ -176,6 +315,7 @@ src/
 │   │   └── actions.ts        Logika buat & gabung (memanggil fungsi database)
 │   ├── transaksi/
 │   │   └── actions.ts        Tambah, ubah, hapus transaksi (jalan di server)
+│   ├── email/page.tsx        TARIK EMAIL (SIMULASI): 6 email karangan, formulir terisi, disimpan lewat tambahTransaksi
 │   ├── kantong/
 │   │   ├── page.tsx          KANTONG (layar pemantau): ringkasan, pil filter, grid kartu sama tinggi
 │   │   ├── kelola/page.tsx   Kelola kantong: tambah, ubah, hapus (dengan peringatan jumlah transaksi), contoh kantong
@@ -371,3 +511,46 @@ untuk 4 tabel; **contoh nyatanya ada di
 daripada contoh sederhana di Tahap 1). Tabel baru di Tahap 3 (transaksi)
 sebaiknya meniru polanya: kolom `rumah_tangga_id`, lalu policy
 `private.adalah_anggota(rumah_tangga_id)`.
+
+---
+
+## Rencana pasca-proyek
+
+Bagian ini adalah **daftar niat, bukan janji**. Tidak satu pun dari ini sudah
+ada di aplikasi, tidak ada tenggat, dan urutannya belum pasti. Yang sudah
+berjalan tercantum di bagian atas dokumen ini.
+
+### Tarik email Gmail sungguhan (arsitektur belum diputuskan)
+
+Sekarang hanya ada [mode simulasi](#mode-demo-pakai-data-karangan). Untuk email
+sungguhan ada dua kandidat; **belum dipilih**, dan keduanya perlu dikaji
+lebih dulu (terutama soal izin dan privasi):
+
+| | Kandidat A: skrip di Google pengguna | Kandidat B: aplikasi membaca Sheet pengguna |
+| --- | --- | --- |
+| Gagasan | Skrip (mis. Google Apps Script) berjalan di akun Google pengguna sendiri, membaca email struk/tagihan, lalu **mendorong data bersih** (tanggal, jumlah, catatan) ke aplikasi | Skrip di akun pengguna menulis data bersih ke **Google Sheet** milik pengguna; aplikasi membaca Sheet itu setelah pengguna **login dengan Google** |
+| Keuntungan yang diharapkan | Aplikasi tidak pernah memegang akses ke kotak masuk; hanya menerima data yang sudah disaring | Tidak perlu membuka pintu masuk baru untuk skrip; pengguna bisa melihat dan menyunting Sheet-nya sendiri |
+| Hal yang perlu dipikirkan | Cara aplikasi menerima dorongan data dengan aman (tanpa kunci `service_role`), mencegah penyalahgunaan dan data ganda | Login Google dan izin membaca Sheet; verifikasi aplikasi oleh Google mungkin dibutuhkan; ketergantungan pada format Sheet |
+
+Apa pun pilihannya, tujuannya sama: aplikasi **tidak membaca seluruh email**,
+dan hasilnya tetap lewat pemeriksaan yang sama dengan pencatatan manual.
+
+### Fitur dan perbaikan lain
+
+- **Rencana keuangan**: menu "Rencana" saat ini hanya halaman penanda
+  ("Segera hadir"). Isi fiturnya belum dirancang.
+- **Migrasi penutup celah `pribadi = true`**: kolom `pribadi` (migrasi 11)
+  disiapkan tetapi tidak dipakai aplikasi. Karena izinnya diberikan ke
+  pengguna login, seseorang yang memanggil API Supabase langsung masih bisa
+  membuat transaksi `pribadi = true`. Rencananya sebuah migrasi baru menutup
+  celah itu (detail: `supabase/README.md`, bagian "Transaksi pribadi").
+- **Pemilih ikon kantong**: sekarang ikon dipilih otomatis dari kata kunci
+  pada nama kantong; pilihan manual oleh pengguna belum ada.
+- **Supabase terpisah untuk data asli**: project demo ini hanya untuk data
+  karangan. Penggunaan sungguhan direncanakan di project Supabase lain
+  (lengkap dengan pengaturan, uji privasi, dan pencadangan sendiri).
+- **Perbaikan temuan reviu keamanan tingkat Low nomor 2 sampai 4**: nomor 1
+  sudah dikerjakan (ubah transaksi hanya mengirim kolom yang berubah).
+  Rincian nomor 2-4 tidak tercatat di repo ini; lihat catatan reviu yang
+  terkait sebelum mengerjakannya.
+- **Notifikasi** (misalnya peringatan mendekati limit): belum dirancang.
