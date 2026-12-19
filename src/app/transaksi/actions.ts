@@ -3,9 +3,10 @@
 // Aksi untuk transaksi: tambah, ubah, hapus.
 // Penjagaan ada di DUA lapis, seperti kantong:
 //   1. Di sini: memeriksa login dan bentuk isian (pesan galat yang ramah).
-//   2. Di database (migrasi 7): RLS (hanya anggota rumah tangga itu), kunci
-//      gabungan (kantong harus milik rumah tangga yang sama), aturan data
-//      (jumlah, catatan, tanggal), dan batas 1.000 transaksi.
+//   2. Di database (migrasi 7 dan 11): RLS (hanya anggota rumah tangga itu;
+//      transaksi pribadi hanya untuk pencatatnya), kunci gabungan (kantong
+//      harus milik rumah tangga yang sama), aturan data (jumlah, catatan,
+//      tanggal), dan batas 1.000 transaksi.
 // Perhatikan: kolom `dicatat_oleh` TIDAK dikirim dari sini. Database yang
 // mengisinya dari pengguna yang login; klien tidak diberi izin menulisnya.
 
@@ -19,6 +20,7 @@ import {
 import { formatRupiah } from "@/lib/format";
 import { wajibLogin } from "@/lib/rumah-tangga";
 import {
+  bacaCentang,
   periksaCatatan,
   periksaJumlah,
   periksaKantong,
@@ -35,6 +37,9 @@ type Isian = {
   jumlah: number;
   catatan: string | null;
   tanggal: string;
+  // true = transaksi pribadi: hanya pencatat yang melihat catatan, kantong,
+  // dan namanya; anggota lain hanya melihat angkanya ikut ke total.
+  pribadi: boolean;
 };
 
 // Membaca & memeriksa isian formulir TAMBAH transaksi (semua isian wajib ada).
@@ -46,11 +51,13 @@ function bacaIsianTransaksi(
   const jumlahTeks = ambilTeks(formData, "jumlah").trim();
   const catatanTeks = ambilTeks(formData, "catatan").trim();
   const tanggalTeks = ambilTeks(formData, "tanggal").trim();
-  const nilai = {
+  const pribadi = bacaCentang(ambilTeks(formData, "pribadi"));
+  const nilai: Record<string, string> = {
     kantong_id: kantongTeks,
     jumlah: jumlahTeks,
     catatan: catatanTeks,
     tanggal: tanggalTeks,
+    pribadi: pribadi ? "on" : "",
   };
 
   const kantong = periksaKantong(kantongTeks);
@@ -68,6 +75,7 @@ function bacaIsianTransaksi(
     jumlah: jumlah.nilai,
     catatan: catatan.nilai,
     tanggal: tanggal.nilai,
+    pribadi,
   };
 }
 
@@ -88,6 +96,7 @@ export async function tambahTransaksi(
     jumlah: isian.jumlah,
     catatan: isian.catatan,
     tanggal: isian.tanggal,
+    pribadi: isian.pribadi,
   });
   if (error) {
     return {
@@ -97,16 +106,21 @@ export async function tambahTransaksi(
         jumlah: String(isian.jumlah),
         catatan: isian.catatan ?? "",
         tanggal: isian.tanggal,
+        pribadi: isian.pribadi ? "on" : "",
       },
     };
   }
 
   revalidatePath("/", "layout");
-  return { sukses: `Transaksi ${formatRupiah(isian.jumlah)} dicatat.` };
+  return {
+    sukses: isian.pribadi
+      ? `Transaksi pribadi ${formatRupiah(isian.jumlah)} dicatat.`
+      : `Transaksi ${formatRupiah(isian.jumlah)} dicatat.`,
+  };
 }
 
 // Ubah transaksi SEBAGIAN: hanya kolom yang dikirim yang diperiksa dan
-// diubah (kantong_id, jumlah, catatan, tanggal). Kolom yang tidak dikirim
+// diubah (kantong_id, jumlah, catatan, tanggal, pribadi). Kolom yang tidak dikirim
 // tidak disentuh, jadi perubahan orang lain pada kolom itu tidak tertimpa.
 export async function ubahTransaksi(
   _state: HasilAksi,
@@ -117,7 +131,13 @@ export async function ubahTransaksi(
   if (!adalahUuid(rt) || !adalahUuid(id)) return { galat: PESAN_RT };
 
   const isian: Partial<Record<KolomTransaksi, string>> = {};
-  for (const kolom of ["kantong_id", "jumlah", "catatan", "tanggal"] as const) {
+  for (const kolom of [
+    "kantong_id",
+    "jumlah",
+    "catatan",
+    "tanggal",
+    "pribadi",
+  ] as const) {
     if (formData.has(kolom)) isian[kolom] = ambilTeks(formData, kolom);
   }
   const hasil = susunPerubahan(isian, hariIniWib());

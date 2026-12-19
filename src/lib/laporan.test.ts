@@ -13,11 +13,14 @@ import {
   pindahBulan,
   persenJatah,
   rentangMuat,
+  petaPribadiLain,
   skalaBatang,
   statusBulan,
   statusHari,
   susunKalender,
   tambahHari,
+  tambahPribadiLain,
+  tanggalAdaData,
   tanggalPendek,
   tinggiBatang,
   totalPerHari,
@@ -255,5 +258,55 @@ describe("bulan: bilah dan total per kantong", () => {
     const t = totalPerKantong(b, "2026-12-01", "2026-12-31");
     expect(t.get("a")).toBe(110);
     expect(t.get("b")).toBe(1000);
+  });
+});
+
+describe("pengeluaran pribadi anggota lain (tanpa kantong, hanya ke total)", () => {
+  const lain = [
+    { tanggal: "2026-12-18", jumlah: 7000 },
+    { tanggal: "2026-12-19", jumlah: 200000 },
+    { tanggal: "2026-12-19", jumlah: 30000 }, // dua baris tanggal sama dijumlahkan
+  ];
+  it("petaPribadiLain menjumlahkan per tanggal", () => {
+    expect(petaPribadiLain(lain)).toEqual(
+      new Map([
+        ["2026-12-18", 7000],
+        ["2026-12-19", 230000],
+      ]),
+    );
+    expect(petaPribadiLain([])).toEqual(new Map());
+  });
+  it("tambahPribadiLain menambah ke total per hari tanpa mengubah peta asal", () => {
+    const perHari = totalPerHari([
+      baris("2026-12-19", "k1", 25000),
+      baris("2026-12-17", "k1", 1000),
+    ]);
+    const hasil = tambahPribadiLain(perHari, petaPribadiLain(lain));
+    expect(hasil.get("2026-12-19")).toBe(255000);
+    expect(hasil.get("2026-12-18")).toBe(7000); // hari tanpa transaksi terlihat
+    expect(hasil.get("2026-12-17")).toBe(1000);
+    expect(perHari.get("2026-12-19")).toBe(25000); // asli tidak berubah
+    expect(perHari.has("2026-12-18")).toBe(false);
+  });
+  it("angka per kantong TIDAK ikut berubah (totalPerKantong hanya dari baris terlihat)", () => {
+    const b = [baris("2026-12-19", "k1", 25000)];
+    expect(totalPerKantong(b, "2026-12-01", "2026-12-31")).toEqual(
+      new Map([["k1", 25000]]),
+    );
+  });
+  it("tanggalAdaData: hari yang hanya punya pribadi orang lain juga 'ada data'", () => {
+    const b = [baris("2026-12-19", "k1", 25000)];
+    expect(tanggalAdaData(b).has("2026-12-18")).toBe(false);
+    expect(tanggalAdaData(b, petaPribadiLain(lain)).has("2026-12-18")).toBe(true);
+    expect(tanggalAdaData(b, new Map([["2026-12-10", 0]])).has("2026-12-10")).toBe(false);
+  });
+  it("batang dibandingkan jatah memakai pembanding + pribadi orang lain", () => {
+    const pembanding = new Set(["k1"]);
+    const b = [baris("2026-12-19", "k1", 20000), baris("2026-12-19", "k2", 9999)];
+    const dibanding = tambahPribadiLain(
+      totalPerHari(b, pembanding),
+      petaPribadiLain(lain),
+    );
+    expect(dibanding.get("2026-12-19")).toBe(250000); // k2 tidak ikut, pribadi ikut
   });
 });

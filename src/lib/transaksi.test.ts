@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  bacaCentang,
   kolomYangBerubah,
   periksaJumlah,
+  periksaPribadi,
   susunPerubahan,
   type NilaiTransaksi,
 } from "@/lib/transaksi";
@@ -15,6 +17,7 @@ const asal: NilaiTransaksi = {
   jumlah: 32000,
   catatan: "Makan siang",
   tanggal: "2026-12-18",
+  pribadi: false,
 };
 // Isian lembar yang tidak diubah pengguna (sama dengan asal).
 const sama = {
@@ -119,5 +122,38 @@ describe("susunPerubahan: hanya memeriksa dan menyusun kolom yang dikirim", () =
     expect(periksaJumlah("1000000001")).toEqual({
       galat: "Jumlah terlalu besar. Paling besar Rp1.000.000.000 per transaksi.",
     });
+  });
+});
+
+describe("transaksi pribadi: penanda hanya ikut dikirim bila berubah", () => {
+  it("periksaPribadi hanya menerima teks true atau false", () => {
+    expect(periksaPribadi("true")).toEqual({ nilai: true });
+    expect(periksaPribadi("false")).toEqual({ nilai: false });
+    for (const x of ["", "on", "1", "TRUE", "ya", " true"]) {
+      expect(periksaPribadi(x)).toHaveProperty("galat");
+    }
+  });
+  it("bacaCentang: hanya 'on' dari kotak centang yang dihitung", () => {
+    expect(bacaCentang("on")).toBe(true);
+    for (const x of ["", "off", "true", "1"]) expect(bacaCentang(x)).toBe(false);
+  });
+  it("susunPerubahan memuat pribadi sebagai boolean, dan sendirian cukup", () => {
+    expect(susunPerubahan({ pribadi: "true" }, HARI_INI)).toEqual({
+      perubahan: { pribadi: true },
+    });
+    expect(susunPerubahan({ pribadi: "false", jumlah: "5000" }, HARI_INI)).toEqual({
+      perubahan: { pribadi: false, jumlah: 5000 },
+    });
+    expect(susunPerubahan({ pribadi: "mungkin" }, HARI_INI)).toHaveProperty("galat");
+  });
+  it("kolomYangBerubah: pribadi tidak dikirim bila sama, atau bila tidak disebut", () => {
+    expect(kolomYangBerubah(asal, { ...sama, pribadi: false })).toEqual({});
+    expect(kolomYangBerubah(asal, sama)).toEqual({});
+    expect(kolomYangBerubah(asal, { ...sama, pribadi: true })).toEqual({
+      pribadi: "true",
+    });
+    expect(
+      kolomYangBerubah({ ...asal, pribadi: true }, { ...sama, pribadi: false }),
+    ).toEqual({ pribadi: "false" });
   });
 });

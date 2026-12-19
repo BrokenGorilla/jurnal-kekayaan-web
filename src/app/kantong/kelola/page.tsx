@@ -13,6 +13,7 @@ import IkonKantong from "@/components/IkonKantong";
 import { kelasKartu, kelasPesan } from "@/components/gaya";
 import { formatRupiah } from "@/lib/format";
 import { MAKS_NAMA } from "@/lib/konstanta";
+import { PERINGATAN_HAPUS_KANTONG } from "@/lib/pribadi";
 import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
 
 export const metadata: Metadata = { title: "Kelola kantong | Jurnal Kekayaan" };
@@ -177,15 +178,19 @@ export default async function KelolaKantong({
                     ) : (jumlahTransaksi.get(k.id) ?? 0) > 0 ? (
                       <p role="alert" className={kelasPesan.peringatan}>
                         Peringatan: kantong ini berisi{" "}
-                        {jumlahTransaksi.get(k.id)} transaksi. Semuanya ikut
+                        {jumlahTransaksi.get(k.id)} transaksi yang terlihat oleh
+                        Anda. Semuanya ikut
                         terhapus permanen, dan angka pemakaian di Beranda ikut
                         berkurang.
                       </p>
                     ) : (
                       <p className="text-sm text-teks-sekunder">
-                        Kantong ini belum punya transaksi.
+                        Kantong ini belum punya transaksi yang terlihat oleh Anda.
                       </p>
                     )}
+                    <p className="text-xs text-teks-sekunder">
+                      {PERINGATAN_HAPUS_KANTONG}
+                    </p>
                     <p className="text-sm text-tinta">
                       Kantong “{k.nama}” akan dihapus dan tidak bisa
                       dikembalikan. Yakin?

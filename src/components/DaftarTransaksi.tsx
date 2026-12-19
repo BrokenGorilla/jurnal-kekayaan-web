@@ -21,6 +21,11 @@ import IkonKantong from "@/components/IkonKantong";
 import { kelasInput, kelasPesan, kelasTombol } from "@/components/gaya";
 import { formatJam, formatRupiah, formatTanggal } from "@/lib/format";
 import { MAKS_CATATAN, TANGGAL_PALING_AWAL } from "@/lib/konstanta";
+import {
+  LABEL_PRIBADI,
+  PERINGATAN_UBAH_PRIBADI,
+  PETUNJUK_PRIBADI,
+} from "@/lib/pribadi";
 import { kolomYangBerubah, type NilaiTransaksi } from "@/lib/transaksi";
 import {
   bulanLengkap,
@@ -42,6 +47,12 @@ export type DataTransaksiLembar = {
   dibuat_pada: string;
   // Nama yang ditampilkan: "budi (Anda)", "mantan anggota", dst.
   pencatat: string;
+  // Transaksi pribadi. Database hanya mengirim baris pribadi kepada
+  // pencatatnya, jadi di sini `pribadi: true` selalu berarti "milik Anda".
+  pribadi: boolean;
+  // Apakah pengguna yang login adalah pencatatnya (hanya pencatat yang boleh
+  // mengubah penanda pribadi; database juga menolak yang lain).
+  milikku: boolean;
 };
 
 export type KantongLembar = {
@@ -101,6 +112,7 @@ export default function DaftarTransaksi({
   const [tanggalBaru, setTanggalBaru] = useState("");
   const [jumlahBaru, setJumlahBaru] = useState("");
   const [catatanBaru, setCatatanBaru] = useState("");
+  const [pribadiBaru, setPribadiBaru] = useState(false);
   const [yakinHapus, setYakinHapus] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -183,7 +195,9 @@ export default function DaftarTransaksi({
       jumlah: x.jumlah,
       catatan: x.catatan,
       tanggal: x.tanggal,
+      pribadi: x.pribadi,
     });
+    setPribadiBaru(x.pribadi);
     setKantongBaru(x.kantong_id);
     setTanggalBaru(x.tanggal);
     setJumlahBaru(String(x.jumlah));
@@ -222,6 +236,7 @@ export default function DaftarTransaksi({
       tanggal: string;
       jumlah: string;
       catatan: string;
+      pribadi: boolean;
     }>,
     pesanBerhasil: string,
   ) {
@@ -233,6 +248,7 @@ export default function DaftarTransaksi({
       jumlah: pilihan.jumlah ?? String(asal.jumlah),
       catatan: pilihan.catatan ?? asal.catatan ?? "",
       tanggal: pilihan.tanggal ?? asal.tanggal,
+      pribadi: pilihan.pribadi ?? asal.pribadi,
     });
     if (Object.keys(berubah).length === 0) {
       setGalat("Tidak ada yang diubah.");
@@ -329,7 +345,7 @@ export default function DaftarTransaksi({
                   type="button"
                   onClick={(e) => buka(x, e.currentTarget)}
                   aria-haspopup="dialog"
-                  aria-label={`${judul}, ${nama}, ${formatRupiah(x.jumlah)}, ${formatTanggal(x.tanggal)}. Ketuk untuk membuka rincian.`}
+                  aria-label={`${judul}, ${nama}, ${formatRupiah(x.jumlah)}, ${formatTanggal(x.tanggal)}${x.pribadi ? ", transaksi pribadi" : ""}. Ketuk untuk membuka rincian.`}
                   className={
                     gelap
                       ? "flex min-h-14 w-full items-center gap-3 rounded-tombol px-1 py-2 text-left active:bg-white/10"
@@ -353,9 +369,11 @@ export default function DaftarTransaksi({
                       {gelap ? judul : nama}
                     </span>
                     {gelap ? (
-                      x.catatan && (
+                      (x.catatan || x.pribadi) && (
                         <span className="block break-words text-xs text-mint">
-                          {nama}
+                          {x.catatan ? nama : ""}
+                          {x.pribadi && (x.catatan ? " · " : "")}
+                          {x.pribadi && LABEL_PRIBADI}
                         </span>
                       )
                     ) : (
@@ -367,6 +385,11 @@ export default function DaftarTransaksi({
                         )}
                         <span className="mt-0.5 block break-words text-xs text-teks-sekunder">
                           {formatTanggal(x.tanggal)} · dicatat oleh {x.pencatat}
+                          {x.pribadi && (
+                            <span className="ml-1.5 rounded-full bg-latar px-2 py-0.5 text-[10px] font-extrabold text-teal-gelap">
+                              {LABEL_PRIBADI}
+                            </span>
+                          )}
                         </span>
                       </>
                     )}
@@ -426,6 +449,7 @@ export default function DaftarTransaksi({
                 <p className="mt-0.5 break-words text-xs text-teks-sekunder">
                   {formatTanggal(t.tanggal)} · dicatat pukul{" "}
                   {formatJam(t.dibuat_pada)} · oleh {t.pencatat}
+                  {t.pribadi && ` · ${LABEL_PRIBADI}`}
                 </p>
               </div>
               <button
@@ -620,6 +644,49 @@ export default function DaftarTransaksi({
                 </button>
               </div>
             </details>
+
+            {/* Pribadi: hanya pencatatnya yang boleh membalik penanda ini. */}
+            {t.milikku && (
+              <section
+                className="mt-5 rounded-tombol bg-latar p-3.5"
+                aria-label="Transaksi pribadi"
+              >
+                <h3 className="text-sm font-bold text-tinta">Transaksi pribadi</h3>
+                <p className="mt-1 text-xs text-teks-sekunder">{PETUNJUK_PRIBADI}</p>
+                <button
+                  type="button"
+                  aria-pressed={pribadiBaru}
+                  disabled={sibuk}
+                  onClick={() => setPribadiBaru((p) => !p)}
+                  className={`mt-3 flex min-h-12 w-full items-center justify-between gap-2 rounded-tombol px-3 py-2 text-left text-sm font-semibold ${pribadiBaru ? "bg-teal-gelap text-white" : "bg-white text-tinta"}`}
+                >
+                  <span>{pribadiBaru ? "Pribadi" : "Bersama"}</span>
+                  <span aria-hidden="true" className="text-xs">
+                    {pribadiBaru ? "ketuk untuk jadikan bersama" : "ketuk untuk jadikan pribadi"}
+                  </span>
+                </button>
+                {pribadiBaru !== (asal?.pribadi ?? t.pribadi) && (
+                  <p className="mt-2 text-xs text-teks-sekunder">
+                    {PERINGATAN_UBAH_PRIBADI}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={sibuk || pribadiBaru === (asal?.pribadi ?? t.pribadi)}
+                  onClick={() =>
+                    simpan(
+                      { pribadi: pribadiBaru },
+                      pribadiBaru
+                        ? "Transaksi dijadikan pribadi."
+                        : "Transaksi dijadikan bersama.",
+                    )
+                  }
+                  className={kelasTombol.sekunderDiLatar + " mt-3"}
+                >
+                  Simpan pilihan ini
+                </button>
+              </section>
+            )}
 
             {/* 6. Hapus (dua ketukan) */}
             <button

@@ -4,7 +4,12 @@ import type { DataTransaksiLembar } from "@/components/DaftarTransaksi";
 import LaporanKlien from "@/components/LaporanKlien";
 import PesanGalat from "@/components/PesanGalat";
 import { kelasKartu, kelasTautanTombol } from "@/components/gaya";
-import { rentangMuat, type BarisHarian, type KantongLaporan } from "@/lib/laporan";
+import {
+  rentangMuat,
+  type BarisHarian,
+  type BarisPribadiLain,
+  type KantongLaporan,
+} from "@/lib/laporan";
 import { buatPenulisPencatat } from "@/lib/pencatat";
 import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
 import { hariIniWib } from "@/lib/waktu";
@@ -17,12 +22,16 @@ type BarisTransaksiDb = {
   tanggal: string;
   dicatat_oleh: string | null;
   dibuat_pada: string;
+  pribadi: boolean;
 };
 
 // Laporan: belanja per minggu dan per bulan. Server memuat data setahun
 // berjalan SEKALI; berpindah minggu/bulan/tanggal terjadi di browser tanpa
 // meminta data lagi (lihat LaporanKlien). Angka harian berasal dari fungsi
-// database laporan_harian (migrasi 9), yang tunduk pada RLS.
+// database laporan_harian (migrasi 9), yang tunduk pada RLS, jadi hanya
+// memuat transaksi bersama dan milik sendiri. Pengeluaran PRIBADI anggota lain
+// datang terpisah dari laporan_pribadi_lain (migrasi 11): hanya tanggal dan
+// jumlah, tanpa kantong, dan hanya ikut ke total.
 export default async function Laporan({ searchParams }: PageProps<"/laporan">) {
   const { supabase, user, aktif, galat } = await muatKonteks(
     ambilRt(await searchParams),
@@ -42,7 +51,7 @@ export default async function Laporan({ searchParams }: PageProps<"/laporan">) {
   const hariIni = hariIniWib();
   const { dari, sampai } = rentangMuat(hariIni);
 
-  const [kantongHasil, laporanHasil, transaksiHasil, pencatatHasil] =
+  const [kantongHasil, laporanHasil, transaksiHasil, pencatatHasil, lainHasil] =
     await Promise.all([
       supabase
         .from("kantong")
@@ -57,7 +66,9 @@ export default async function Laporan({ searchParams }: PageProps<"/laporan">) {
       }),
       supabase
         .from("transaksi")
-        .select("id, kantong_id, jumlah, catatan, tanggal, dicatat_oleh, dibuat_pada")
+        .select(
+          "id, kantong_id, jumlah, catatan, tanggal, dicatat_oleh, dibuat_pada, pribadi",
+        )
         .eq("rumah_tangga_id", aktif.id)
         .gte("tanggal", dari)
         .lte("tanggal", sampai)
@@ -65,10 +76,19 @@ export default async function Laporan({ searchParams }: PageProps<"/laporan">) {
         .order("dibuat_pada", { ascending: false })
         .limit(1000),
       supabase.rpc("daftar_pencatat", { p_rumah_tangga_id: aktif.id }),
+      supabase.rpc("laporan_pribadi_lain", {
+        p_rumah_tangga_id: aktif.id,
+        p_dari: dari,
+        p_sampai: sampai,
+      }),
     ]);
 
   const kantong = (kantongHasil.data ?? []) as KantongLaporan[];
-  const gagal = kantongHasil.error || laporanHasil.error || transaksiHasil.error;
+  const gagal =
+    kantongHasil.error ||
+    laporanHasil.error ||
+    transaksiHasil.error ||
+    lainHasil.error;
 
   const tulisPencatat = buatPenulisPencatat(
     (pencatatHasil.data ?? []) as { id_pengguna: string; nama: string }[],
@@ -84,9 +104,16 @@ export default async function Laporan({ searchParams }: PageProps<"/laporan">) {
     tanggal: t.tanggal,
     dibuat_pada: t.dibuat_pada,
     pencatat: tulisPencatat(t.dicatat_oleh),
+    pribadi: t.pribadi,
+    milikku: t.dicatat_oleh === user.id,
   }));
   const baris = ((laporanHasil.data ?? []) as BarisHarian[]).map((b) => ({
     ...b,
+    jumlah: Number(b.jumlah),
+  }));
+
+  const pribadiLain = ((lainHasil.data ?? []) as BarisPribadiLain[]).map((b) => ({
+    tanggal: b.tanggal,
     jumlah: Number(b.jumlah),
   }));
 
@@ -96,7 +123,7 @@ export default async function Laporan({ searchParams }: PageProps<"/laporan">) {
 
       {gagal && (
         <PesanGalat>
-          Laporan gagal dimuat. Pastikan migrasi database terbaru (migrasi 9)
+          Laporan gagal dimuat. Pastikan migrasi database terbaru (migrasi 9 dan 11)
           sudah dijalankan, lalu muat ulang halaman.
         </PesanGalat>
       )}
@@ -120,6 +147,7 @@ export default async function Laporan({ searchParams }: PageProps<"/laporan">) {
           dataMulai={dari}
           kantong={kantong}
           baris={baris}
+          pribadiLain={pribadiLain}
           transaksi={transaksi}
         />
       )}

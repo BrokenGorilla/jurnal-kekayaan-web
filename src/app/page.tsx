@@ -24,6 +24,7 @@ import {
   MAKS_TRANSAKSI,
 } from "@/lib/konstanta";
 import { buatPenulisPencatat } from "@/lib/pencatat";
+import { CATATAN_ANGKA_KANTONG, teksPribadiLain } from "@/lib/pribadi";
 import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
 import {
   sisaHariBulan,
@@ -54,6 +55,14 @@ type Ringkasan = {
   terpakai_bulanan: number;
 };
 
+// Satu baris hasil fungsi database ringkasan_pribadi_lain (migrasi 11): jumlah
+// transaksi PRIBADI anggota lain, tanpa kantong (hanya ikut ke total).
+type RingkasanLain = {
+  terpakai_harian: number;
+  terpakai_mingguan: number;
+  terpakai_bulanan: number;
+};
+
 type BarisTransaksiDb = {
   id: string;
   kantong_id: string;
@@ -62,6 +71,7 @@ type BarisTransaksiDb = {
   tanggal: string;
   dicatat_oleh: string | null;
   dibuat_pada: string;
+  pribadi: boolean;
 };
 
 // Beranda (hanya untuk yang sudah login): pemakaian tiap kantong terhadap
@@ -91,6 +101,7 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
     transaksiHasil,
     jumlahTransaksiHasil,
     pencatatHasil,
+    lainHasil,
   ] = await Promise.all([
     supabase
       .from("kantong")
@@ -106,7 +117,9 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
     supabase.rpc("ringkasan_kantong", { p_rumah_tangga_id: aktif.id }),
     supabase
       .from("transaksi")
-      .select("id, kantong_id, jumlah, catatan, tanggal, dicatat_oleh, dibuat_pada")
+      .select(
+        "id, kantong_id, jumlah, catatan, tanggal, dicatat_oleh, dibuat_pada, pribadi",
+      )
       .eq("rumah_tangga_id", aktif.id)
       .order("tanggal", { ascending: false })
       .order("dibuat_pada", { ascending: false })
@@ -117,6 +130,8 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
       .eq("rumah_tangga_id", aktif.id),
     // Nama pencatat: bagian email sebelum "@", hanya anggota rumah tangga ini.
     supabase.rpc("daftar_pencatat", { p_rumah_tangga_id: aktif.id }),
+    // Pengeluaran pribadi anggota lain (hanya angka): ikut ke TOTAL saja.
+    supabase.rpc("ringkasan_pribadi_lain", { p_rumah_tangga_id: aktif.id }),
   ]);
 
   const kantong = (kantongHasil.data ?? []) as Kantong[];
@@ -126,10 +141,11 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
   const adaRingkasan = !ringkasanHasil.error && ringkasan.length > 0;
 
   const totalLimit = kantong.reduce((jumlah, k) => jumlah + k.limit_bulanan, 0);
-  const totalTerpakai = ringkasan.reduce(
-    (jumlah, r) => jumlah + r.terpakai_bulanan,
-    0,
+  const lainBulanan = Number(
+    ((lainHasil.data ?? []) as RingkasanLain[])[0]?.terpakai_bulanan ?? 0,
   );
+  const totalTerpakai =
+    ringkasan.reduce((jumlah, r) => jumlah + r.terpakai_bulanan, 0) + lainBulanan;
 
   // Data kantong siap tampil (gabungan kantong + ringkasan), diurutkan dari
   // persen periode-terparah tertinggi untuk baris cincin.
@@ -165,6 +181,8 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
     tanggal: t.tanggal,
     dibuat_pada: t.dibuat_pada,
     pencatat: tulisPencatat(t.dicatat_oleh),
+    pribadi: t.pribadi,
+    milikku: t.dicatat_oleh === user.id,
   }));
   const pilihanKantong = kantong.map((k) => ({ id: k.id, nama: k.nama }));
   const kantongLembar = kantong.map((k) => ({
@@ -178,6 +196,15 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
   // Angka ringkasan untuk hero (hanya dihitung dari data yang sudah ada).
   const sisaTotal = totalLimit - totalTerpakai;
   const persenTotal = persenTerpakai(totalTerpakai, totalLimit);
+  // Status = yang terburuk antara semua kantong dan total (total sudah memuat
+  // pengeluaran pribadi anggota lain, yang tidak ada di kantong mana pun).
+  const urutanStatus = { aman: 0, dekat: 1, lewat: 2 } as const;
+  const statusKantong = statusKeseluruhan(kartu);
+  const statusTotal = hitungStatus(totalTerpakai, totalLimit);
+  const statusGabungan =
+    urutanStatus[statusTotal] > urutanStatus[statusKantong]
+      ? statusTotal
+      : statusKantong;
   const tanggalHariIni = adaRingkasan ? ringkasan[0].hari_ini : hariIni;
 
   return (
@@ -241,12 +268,25 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
                 nilai: `${sisaHariBulan(ringkasan[0].hari_ini)} hari`,
               },
               { label: "Terpakai", nilai: formatRupiah(totalTerpakai) },
-              { label: "Status", nilai: TEKS_STATUS[statusKeseluruhan(kartu)] },
+              { label: "Status", nilai: TEKS_STATUS[statusGabungan] },
             ]}
           />
         ) : (
           <Hero label="Total limit bulanan" angka={formatRupiah(totalLimit)} />
         ))}
+
+      {kantong.length > 0 && adaRingkasan && lainBulanan > 0 && (
+        <p className="-mt-3 text-xs text-teks-sekunder">
+          {teksPribadiLain(formatRupiah(lainBulanan))} bulan ini.
+        </p>
+      )}
+      {lainHasil.error && (
+        <PesanGalat>
+          Angka pengeluaran pribadi anggota lain gagal dimuat, jadi total di atas
+          bisa kurang dari sebenarnya. Pastikan migrasi 11 sudah dijalankan (lihat
+          README), lalu muat ulang halaman.
+        </PesanGalat>
+      )}
 
       {kantong.length > 0 && (
         <div className="space-y-2">
@@ -259,6 +299,8 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
               Semua
             </Link>
           </div>
+
+          <p className="text-xs text-teks-sekunder">{CATATAN_ANGKA_KANTONG}</p>
 
           {!adaRingkasan && (
             <PesanGalat>
@@ -314,7 +356,8 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
           <div className="flex items-baseline justify-between gap-2">
             <h2 className={kelasJudulBagian}>Transaksi terbaru</h2>
             <p className="text-xs text-teks-sekunder">
-              {jumlahTransaksi} dari {MAKS_TRANSAKSI} transaksi
+              {jumlahTransaksi} terlihat · batas {MAKS_TRANSAKSI} untuk semua
+              (termasuk pribadi)
             </p>
           </div>
 

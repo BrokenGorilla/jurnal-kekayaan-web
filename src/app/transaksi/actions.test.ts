@@ -1,4 +1,5 @@
-// Menguji bahwa ubahTransaksi hanya mengirim kolom yang diubah ke database.
+// Menguji bahwa ubahTransaksi hanya mengirim kolom yang diubah ke database,
+// dan bahwa tambahTransaksi mengirim penanda pribadi (tanpa dicatat_oleh).
 // Supabase dan login ditiru (tidak ada jaringan); yang diperiksa adalah isi
 // perintah UPDATE yang dibuat Server Action.
 
@@ -13,6 +14,7 @@ const tangkap = vi.hoisted(() => ({
   filter: [] as [string, unknown][],
   baris: 1,
   sentuh: 0,
+  sisip: null as Record<string, unknown> | null,
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -21,6 +23,11 @@ vi.mock("@/lib/rumah-tangga", () => ({
     user: { id: "u" },
     supabase: {
       from: () => ({
+        insert: async (payload: Record<string, unknown>) => {
+          tangkap.sisip = payload;
+          tangkap.sentuh++;
+          return { error: null };
+        },
         update(payload: Record<string, unknown>) {
           tangkap.payload = payload;
           tangkap.sentuh++;
@@ -41,7 +48,7 @@ vi.mock("@/lib/rumah-tangga", () => ({
   }),
 }));
 
-import { ubahTransaksi } from "@/app/transaksi/actions";
+import { tambahTransaksi, ubahTransaksi } from "@/app/transaksi/actions";
 import { kolomYangBerubah } from "@/lib/transaksi";
 
 function isian(kolom: Record<string, string>): FormData {
@@ -57,6 +64,7 @@ beforeEach(() => {
   tangkap.filter = [];
   tangkap.baris = 1;
   tangkap.sentuh = 0;
+  tangkap.sisip = null;
 });
 
 describe("ubahTransaksi mengirim hanya kolom yang dikirim", () => {
@@ -127,6 +135,7 @@ describe("alur lembar: dari pilihan pengguna sampai UPDATE", () => {
     jumlah: 32000,
     catatan: "Makan siang" as string | null,
     tanggal: "2026-12-18",
+    pribadi: false,
   };
   const sama = {
     kantong_id: asal.kantong_id,
@@ -158,5 +167,52 @@ describe("alur lembar: dari pilihan pengguna sampai UPDATE", () => {
   it("tidak ada perubahan: tidak ada yang dikirim sama sekali", async () => {
     await kirimDariLembar({});
     expect(tangkap.sentuh).toBe(0);
+  });
+});
+
+describe("transaksi pribadi di Server Action", () => {
+  const KANTONG_A = "33333332-3333-4333-8333-333333333333";
+  function formTambah(ekstra: Record<string, string> = {}): FormData {
+    const fd = new FormData();
+    fd.set("rt", RT);
+    fd.set("kantong_id", KANTONG_A);
+    fd.set("jumlah", "25000");
+    fd.set("catatan", "Makan siang");
+    fd.set("tanggal", "2026-01-05");
+    for (const [k, v] of Object.entries(ekstra)) fd.set(k, v);
+    return fd;
+  }
+  it("tambah tanpa centang -> pribadi false (bersama)", async () => {
+    const hasil = await tambahTransaksi({}, formTambah());
+    expect(hasil.sukses).toBe("Transaksi Rp25.000 dicatat.");
+    expect(tangkap.sisip).toMatchObject({ pribadi: false, jumlah: 25000 });
+  });
+  it("tambah dengan kotak 'on' -> pribadi true, pesan menyebut pribadi", async () => {
+    const hasil = await tambahTransaksi({}, formTambah({ pribadi: "on" }));
+    expect(hasil.sukses).toBe("Transaksi pribadi Rp25.000 dicatat.");
+    expect(tangkap.sisip).toMatchObject({ pribadi: true });
+  });
+  it("nilai selain 'on' (mis. 'true' dari klien nakal) dianggap bukan centang", async () => {
+    await tambahTransaksi({}, formTambah({ pribadi: "true" }));
+    expect(tangkap.sisip).toMatchObject({ pribadi: false });
+  });
+  it("dicatat_oleh TIDAK pernah dikirim, walau dititipkan di formulir", async () => {
+    await tambahTransaksi({}, formTambah({ pribadi: "on", dicatat_oleh: "bukan-saya" }));
+    expect(tangkap.sisip).not.toHaveProperty("dicatat_oleh");
+  });
+  it("ubah: pribadi 'true' sendirian -> UPDATE hanya pribadi", async () => {
+    await ubahTransaksi({}, isian({ pribadi: "true" }));
+    expect(tangkap.payload).toEqual({ pribadi: true });
+    await ubahTransaksi({}, isian({ pribadi: "false" }));
+    expect(tangkap.payload).toEqual({ pribadi: false });
+  });
+  it("ubah: pribadi tak dikenal ditolak dan database TIDAK disentuh", async () => {
+    const hasil = await ubahTransaksi({}, isian({ pribadi: "ya" }));
+    expect(hasil.galat).toBe("Pilihan pribadi tidak dikenali. Muat ulang halaman.");
+    expect(tangkap.sentuh).toBe(0);
+  });
+  it("ubah tanpa menyebut pribadi tidak menyentuh kolom pribadi", async () => {
+    await ubahTransaksi({}, isian({ jumlah: "35000" }));
+    expect(tangkap.payload).not.toHaveProperty("pribadi");
   });
 });

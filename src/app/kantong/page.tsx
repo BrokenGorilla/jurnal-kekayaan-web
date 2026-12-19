@@ -6,6 +6,7 @@ import PesanGalat from "@/components/PesanGalat";
 import { kelasKartu } from "@/components/gaya";
 import { hitungStatus, lebarBilah, persenTerpakai } from "@/lib/anggaran";
 import { formatBulan, formatRupiah } from "@/lib/format";
+import { CATATAN_ANGKA_KANTONG, teksPribadiLain } from "@/lib/pribadi";
 import { ambilRt, muatKonteks } from "@/lib/rumah-tangga";
 import { susunDataKantong, TEKS_STATUS } from "@/lib/tampilan";
 
@@ -72,7 +73,7 @@ export default async function HalamanKantong({
   }
   if (!aktif) redirect("/mulai");
 
-  const [kantongHasil, ringkasanHasil] = await Promise.all([
+  const [kantongHasil, ringkasanHasil, lainHasil] = await Promise.all([
     supabase
       .from("kantong")
       .select("id, nama, limit_bulanan, limit_harian, limit_mingguan, variabel")
@@ -80,6 +81,8 @@ export default async function HalamanKantong({
       .order("urutan", { ascending: true })
       .order("dibuat_pada", { ascending: true }),
     supabase.rpc("ringkasan_kantong", { p_rumah_tangga_id: aktif.id }),
+    // Pengeluaran pribadi anggota lain (hanya angka): ikut ke TOTAL saja.
+    supabase.rpc("ringkasan_pribadi_lain", { p_rumah_tangga_id: aktif.id }),
   ]);
 
   const kantong = (kantongHasil.data ?? []) as Kantong[];
@@ -87,10 +90,12 @@ export default async function HalamanKantong({
   const adaRingkasan = !ringkasanHasil.error && ringkasan.length > 0;
 
   const totalLimit = kantong.reduce((jumlah, k) => jumlah + k.limit_bulanan, 0);
-  const totalTerpakai = ringkasan.reduce(
-    (jumlah, r) => jumlah + r.terpakai_bulanan,
-    0,
+  const lainBulanan = Number(
+    ((lainHasil.data ?? []) as { terpakai_bulanan: number }[])[0]
+      ?.terpakai_bulanan ?? 0,
   );
+  const totalTerpakai =
+    ringkasan.reduce((jumlah, r) => jumlah + r.terpakai_bulanan, 0) + lainBulanan;
   const persenTotal = persenTerpakai(totalTerpakai, totalLimit);
   const statusTotal = hitungStatus(totalTerpakai, totalLimit);
 
@@ -166,6 +171,11 @@ export default async function HalamanKantong({
                     {TEKS_STATUS[statusTotal]}
                   </span>
                 </div>
+                {lainBulanan > 0 && (
+                  <p className="mt-2 text-xs text-white">
+                    {teksPribadiLain(formatRupiah(lainBulanan))}.
+                  </p>
+                )}
               </>
             ) : (
               <>
@@ -186,6 +196,8 @@ export default async function HalamanKantong({
               ulang halaman.
             </PesanGalat>
           )}
+
+          <p className="text-xs text-teks-sekunder">{CATATAN_ANGKA_KANTONG}</p>
 
           {/* Pil filter: tautan biasa (?f=...), jadi tidak butuh JavaScript. */}
           <nav aria-label="Saring kantong" className="flex flex-wrap gap-2">

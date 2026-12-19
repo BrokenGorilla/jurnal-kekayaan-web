@@ -198,6 +198,36 @@ export type BarisHarian = {
   banyak_transaksi: number;
 };
 
+// Satu baris hasil fungsi database laporan_pribadi_lain (migrasi 11): jumlah
+// transaksi PRIBADI anggota lain pada satu tanggal. Sengaja tanpa kantong,
+// catatan, dan pencatat: angka ini hanya ikut ke TOTAL, tidak ke kantong.
+export type BarisPribadiLain = {
+  tanggal: string;
+  jumlah: number;
+};
+
+// tanggal -> jumlah pribadi anggota lain.
+export function petaPribadiLain(baris: BarisPribadiLain[]): Map<string, number> {
+  const hasil = new Map<string, number>();
+  for (const b of baris) {
+    hasil.set(b.tanggal, (hasil.get(b.tanggal) ?? 0) + b.jumlah);
+  }
+  return hasil;
+}
+
+// Total per tanggal DITAMBAH pribadi anggota lain (peta baru; yang asli tidak
+// diubah). Dipakai untuk total harian, batang, dan total bulan.
+export function tambahPribadiLain(
+  perHari: Map<string, number>,
+  lain: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const hasil = new Map(perHari);
+  for (const [t, jumlah] of lain) {
+    hasil.set(t, (hasil.get(t) ?? 0) + jumlah);
+  }
+  return hasil;
+}
+
 export type KantongLaporan = {
   id: string;
   nama: string;
@@ -220,8 +250,13 @@ export function totalPerHari(
 }
 
 // Tanggal yang punya transaksi apa pun (untuk "tidak ada data" di kalender).
-export function tanggalAdaData(baris: BarisHarian[]): Set<string> {
-  return new Set(baris.map((b) => b.tanggal));
+export function tanggalAdaData(
+  baris: BarisHarian[],
+  lain: ReadonlyMap<string, number> | null = null,
+): Set<string> {
+  const hasil = new Set(baris.map((b) => b.tanggal));
+  if (lain) for (const [t, jumlah] of lain) if (jumlah > 0) hasil.add(t);
+  return hasil;
 }
 
 // Jatah harian = jumlah limit_harian semua kantong yang punya limit harian.

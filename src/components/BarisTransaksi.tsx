@@ -6,6 +6,7 @@
 
 import type { FieldForm } from "@/components/FormAksi";
 import { MAKS_CATATAN, TANGGAL_PALING_AWAL } from "@/lib/konstanta";
+import { PETUNJUK_PRIBADI } from "@/lib/pribadi";
 
 export type DataTransaksi = {
   id: string;
@@ -60,5 +61,17 @@ export function isianTransaksi(
       tanggalMaks: hariIni,
       defaultValue: t?.tanggal ?? hariIni,
     },
+    // Hanya saat MENAMBAH. Mengubah penanda transaksi yang sudah ada
+    // dilakukan dari lembar transaksi, dan hanya oleh pencatatnya.
+    ...(t
+      ? []
+      : [
+          {
+            name: "pribadi",
+            label: "Catat sebagai pribadi",
+            tipe: "centang" as const,
+            petunjuk: PETUNJUK_PRIBADI,
+          },
+        ]),
   ];
 }

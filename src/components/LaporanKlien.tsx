@@ -42,14 +42,21 @@ import {
   susunKalender,
   tambahHari,
   tanggalAdaData,
+  tambahPribadiLain,
+  petaPribadiLain,
   tanggalPendek,
   tinggiBatang,
   totalPerHari,
   totalPerKantong,
   totalRentang,
   type BarisHarian,
+  type BarisPribadiLain,
   type KantongLaporan,
 } from "@/lib/laporan";
+import {
+  CATATAN_ANGKA_KANTONG,
+  teksPribadiLain,
+} from "@/lib/pribadi";
 
 type Mode = "minggu" | "bulan";
 
@@ -117,6 +124,7 @@ export default function LaporanKlien({
   dataMulai,
   kantong,
   baris,
+  pribadiLain,
   transaksi,
 }: {
   rumahTanggaId: string;
@@ -125,6 +133,9 @@ export default function LaporanKlien({
   dataMulai: string;
   kantong: KantongLaporan[];
   baris: BarisHarian[];
+  // Jumlah pribadi anggota LAIN per tanggal (tanpa kantong): hanya ikut ke
+  // total hari, minggu, dan bulan, dan ke perbandingan dengan jatah harian.
+  pribadiLain: BarisPribadiLain[];
   transaksi: DataTransaksiLembar[];
 }) {
   const [mode, setMode] = useState<Mode>("minggu");
@@ -134,12 +145,18 @@ export default function LaporanKlien({
 
   const jatah = useMemo(() => jatahHarian(kantong), [kantong]);
   const pembanding = useMemo(() => kantongPembanding(kantong), [kantong]);
-  const perHariSemua = useMemo(() => totalPerHari(baris), [baris]);
-  const perHariBanding = useMemo(
-    () => totalPerHari(baris, pembanding),
-    [baris, pembanding],
+  const lain = useMemo(() => petaPribadiLain(pribadiLain), [pribadiLain]);
+  const perHariSemua = useMemo(
+    () => tambahPribadiLain(totalPerHari(baris), lain),
+    [baris, lain],
   );
-  const adaData = useMemo(() => tanggalAdaData(baris), [baris]);
+  // Pengeluaran pribadi orang lain tak punya kantong, jadi dihitung ke jatah
+  // harian bersama (keputusan produk).
+  const perHariBanding = useMemo(
+    () => tambahPribadiLain(totalPerHari(baris, pembanding), lain),
+    [baris, pembanding, lain],
+  );
+  const adaData = useMemo(() => tanggalAdaData(baris, lain), [baris, lain]);
 
   const kantongLembar = useMemo(
     () =>
@@ -164,6 +181,7 @@ export default function LaporanKlien({
   const statusDipilih = statusHari(adaData.has(dipilih), belanjaHari, jatah);
   const persenHari = jatah === null ? 0 : persenJatah(belanjaHari, jatah);
   const transaksiHari = transaksi.filter((t) => t.tanggal === dipilih);
+  const lainHari = lain.get(dipilih) ?? 0;
 
   function pilihTanggal(d: string) {
     if (d > hariIni || d < dataMulai) return;
@@ -186,7 +204,9 @@ export default function LaporanKlien({
     () => totalPerKantong(baris, awalB, akhirB),
     [baris, awalB, akhirB],
   );
-  const totalBulan = [...perKantongBulan.values()].reduce((a, b) => a + b, 0);
+  const lainBulan = totalRentang(lain, awalB, akhirB);
+  const totalBulan =
+    [...perKantongBulan.values()].reduce((a, b) => a + b, 0) + lainBulan;
   const limitBulan = kantong.reduce((a, k) => a + k.limit_bulanan, 0);
   const persenBulan = limitBulan > 0 ? Math.floor((totalBulan * 100) / limitBulan) : 0;
   const nomorBulan = Number(bulan.slice(5, 7));
@@ -474,7 +494,7 @@ export default function LaporanKlien({
             <p className="mt-3 text-xs text-teks-sekunder">
               {jatah === null
                 ? "Batang = total belanja semua kantong per hari. Belum ada kantong dengan limit harian, jadi belum ada jatah harian."
-                : `Batang = belanja di kantong yang punya limit harian. Garis putus-putus = jatah harian ${formatRupiah(jatah)}. “Total belanja” di atas menghitung semua kantong.`}
+                : `Batang = belanja di kantong yang punya limit harian, ditambah pengeluaran pribadi anggota lain (tanpa kantong). Garis putus-putus = jatah harian ${formatRupiah(jatah)}. “Total belanja” di atas menghitung semua kantong.`}
             </p>
           </section>
 
@@ -537,8 +557,18 @@ export default function LaporanKlien({
                 rumahTanggaId={rumahTanggaId}
                 hariIni={hariIni}
                 pemakaianLokal={pemakaianLokal}
-                kosong="Tidak ada belanja di tanggal ini"
+                kosong={
+                  lainHari > 0
+                    ? "Tidak ada transaksi yang bisa Anda lihat di tanggal ini"
+                    : "Tidak ada belanja di tanggal ini"
+                }
               />
+              {lainHari > 0 && (
+                <p className="mt-2 text-xs font-semibold text-white">
+                  + {formatRupiah(lainHari)} pengeluaran pribadi anggota lain
+                  (tanpa rincian)
+                </p>
+              )}
             </div>
           </section>
         </>
@@ -623,6 +653,11 @@ export default function LaporanKlien({
                 ? `${formatRupiah(totalBulan)} dari limit bulanan ${formatRupiah(limitBulan)} (${persenBulan}%)`
                 : "Belum ada limit bulanan."}
             </p>
+            {lainBulan > 0 && (
+              <p className="mt-1 text-xs text-white">
+                {teksPribadiLain(formatRupiah(lainBulan))}
+              </p>
+            )}
           </section>
 
           {/* 3. Per kelompok kantong */}
@@ -685,6 +720,10 @@ export default function LaporanKlien({
               </ul>
             </section>
           ))}
+
+          {kelompok.length > 0 && (
+            <p className="text-xs text-teks-sekunder">{CATATAN_ANGKA_KANTONG}</p>
+          )}
 
           {kantong.length === 0 && (
             <p className="text-sm text-teks-sekunder">

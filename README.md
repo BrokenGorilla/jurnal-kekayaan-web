@@ -2,13 +2,16 @@
 
 Dasbor budget keluarga per kantong (**demo, memakai data karangan**).
 
-Status: **Tahap 3** — pencatatan pengeluaran (transaksi manual) per kantong
+Status: **Tahap 4 (sebagian)** — **transaksi pribadi** (migrasi 11): hanya
+pencatat yang melihat catatan, kantong, dan namanya; anggota lain hanya
+melihat angkanya ikut ke total pengeluaran rumah tangga. Mode email simulasi
+menyusul. Sebelumnya **Tahap 3** — pencatatan pengeluaran (transaksi manual) per kantong
 dan dashboard pemakaian: terpakai vs limit, bilah kemajuan, sisa, dan
 peringatan "mendekati/melebihi limit" untuk hari ini, minggu ini, dan bulan
 ini menurut waktu Jakarta (WIB). Satu pengguna kini hanya boleh punya satu
 rumah tangga. Sebelumnya: Tahap 2 (rumah tangga, kode undangan, kantong,
 database dijaga RLS) dan Tahap 1 (kerangka, daftar/masuk, keluar).
-Transaksi pribadi dan fitur lain menyusul di Tahap 4.
+Fitur Tahap 4 lainnya menyusul.
 
 Teknologi: Next.js (App Router, TypeScript), Tailwind CSS, Supabase, dan
 di-deploy ke Vercel. Tampilan mobile-first, bahasa Indonesia, mata uang Rupiah.
@@ -202,8 +205,8 @@ src/
 
 supabase/
 ├── README.md                 Urutan menjalankan SQL + penjelasan + cara memeriksa
-├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 9)
-└── tests/uji_privasi.sql     Uji otomatis: 270 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB, laporan
+├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 9, lalu 11; nomor 10 dikosongkan untuk perbaikan lain)
+└── tests/uji_privasi.sql     Uji otomatis: 377 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB, laporan, transaksi pribadi
 
 docs/
 ├── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + tiga akun)
@@ -303,10 +306,32 @@ File konfigurasi di luar `src/`:
   bagian depan email satu sama lain (sudah begitu sebelumnya bagi pembuat
   lewat `daftar_anggota`). Bila pencatat sudah dikeluarkan, ditulis
   "mantan anggota"; bila akunnya dihapus, "akun yang sudah dihapus".
-- **Siap untuk "transaksi pribadi" di Tahap 4** tanpa membangunnya sekarang:
-  cukup menambah kolom (mis. `pribadi boolean`) dan mengubah policy `select`
-  agar transaksi pribadi hanya terlihat oleh `dicatat_oleh`. Rencananya ada di
-  komentar migrasi 7.
+- **Transaksi pribadi** (Tahap 4b, migrasi 11). Rancangan di komentar migrasi 7
+  ("cukup ganti policy") ternyata **tidak cukup**: fungsi laporan berhak-pemanggil
+  akan ikut menyembunyikan angkanya, dan anggota lain masih bisa mengubah atau
+  menghapus baris pribadi secara buta. Yang dibangun sekarang: kolom `pribadi`;
+  policy lihat, ubah, dan hapus yang sama (baris pribadi hanya untuk
+  pencatatnya, anggota lain mendapat "0 baris" seperti id yang tidak ada);
+  trigger agar hanya pencatat yang bisa membalik penanda; satu fungsi
+  `SECURITY DEFINER` (`private.jumlah_pribadi_lain`) yang hanya mengembalikan
+  **tanggal dan jumlah** pribadi anggota LAIN; dan pembersih yang menghapus
+  transaksi pribadi anggota yang keluar atau akunnya dihapus.
+  - **Keputusan produk:** angka pribadi anggota lain hanya ikut ke **total**
+    (hero Beranda, total di Kantong, batang harian dan total bulan di Laporan,
+    dan jatah harian). Tidak masuk ke kantong mana pun, jadi **angka per kantong
+    bisa berbeda antar anggota** (ada catatan kecil di layar).
+  - **Bocoran yang sengaja masih ada:** anggota lain tahu tanggal dan jumlah
+    (jumlah per hari; bila hanya satu transaksi pribadi hari itu, jumlahnya
+    persis). Pada rumah tangga 2 orang, pencatatnya pasti yang satunya. Menjadikan
+    transaksi bersama sebagai pribadi (atau sebaliknya) terlihat sebagai angka
+    yang berpindah. Menghapus kantong ikut menghapus transaksi pribadi di
+    dalamnya (kantongnya terlihat siapa saja, isinya tidak). Batas 1.000
+    transaksi menghitung semua baris, termasuk pribadi yang tak terlihat.
+    Pemilik proyek Supabase tetap bisa melihat semuanya lewat SQL Editor.
+  - Aplikasi hanya memanggil `laporan_pribadi_lain` dan `ringkasan_pribadi_lain`
+    (berhak-pemanggil; hanya meneruskan ke fungsi inti). `laporan_harian` dan
+    `ringkasan_kantong` tidak berubah dan kini otomatis hanya memuat transaksi
+    bersama dan milik sendiri.
 - **Zona waktu WIB**: server (Vercel) dan database berjalan dengan UTC, dan
   00.00 WIB = 17.00 UTC hari sebelumnya, sehingga jam server membuat transaksi
   tengah malam masuk hari yang salah. Karena itu "hari ini", awal minggu

@@ -19,15 +19,15 @@ Ada tiga bagian. Lakukan **A (otomatis)** dulu; **B (manual)** dan **C
 
 ## A. Uji otomatis (SQL)
 
-Syarat: migrasi 1 sampai 9 sudah dijalankan (lihat `supabase/README.md`).
+Syarat: migrasi 1 sampai 9 dan 11 sudah dijalankan (lihat `supabase/README.md`).
 
 1. Supabase → **SQL Editor** → **New query**.
 2. Tempel seluruh isi `supabase/tests/uji_privasi.sql` → **Run**.
 3. Hasilnya muncul sebagai **pesan error** (ini disengaja, supaya semua data
    uji dibatalkan dan database Anda tetap bersih). Baca baris pertamanya:
 
-   - `SEMUA 270 UJI LULUS` → **lulus**.
-   - `ADA n DARI 270 UJI GAGAL` → ada yang bermasalah. Cari baris yang
+   - `SEMUA 377 UJI LULUS` → **lulus**.
+   - `ADA n DARI 377 UJI GAGAL` → ada yang bermasalah. Cari baris yang
      diawali `[GAGAL]`; kirimkan kepada saya.
 
 Skrip ini membuat 7 pengguna palsu (baris sementara di `auth.users`) lalu
@@ -226,6 +226,30 @@ minggu, bulan, dan tahun).
 formulir **Catat pengeluaran** diganti pesan batas; menghapus satu transaksi
 membuka satu tempat lagi.
 
+### B6. Transaksi pribadi (migrasi 11)
+
+Memakai tiga akun: **A** dan **B** satu rumah tangga (dengan kantong contoh),
+**C** di rumah tangga lain. Masuk ke ketiganya di browser terpisah. Ingat:
+kantong A dan B sama (satu rumah tangga), tetapi angka per kantong bisa berbeda.
+
+| # | Lakukan | Hasil yang benar |
+| --- | --- | --- |
+| 1 | A: Beranda → **Catat pengeluaran**: kantong `Hiburan dan jajan`, jumlah `150000`, catatan `kado rahasia`, **centang "Catat sebagai pribadi"**. | "Transaksi pribadi Rp150.000 dicatat." Muncul di **Transaksi terbaru** A dengan lencana **Pribadi**. |
+| 2 | B: segarkan Beranda. | Transaksi itu **tidak ada** di daftar B. Hero B: **Terpakai naik Rp150.000**, ada tulisan "Termasuk Rp150.000 pengeluaran pribadi anggota lain (tanpa rincian)". Cincin/kartu **Hiburan dan jajan** milik B **tidak** naik. Ada catatan kecil bahwa angka per kantong bisa berbeda antar anggota. |
+| 3 | A: lihat cincin **Hiburan dan jajan**. | Cincin A **naik** (A melihat transaksinya sendiri), berbeda dari B. Itu memang yang diharapkan. |
+| 4 | B: **Laporan** → Minggu → pilih tanggal hari ini. | Batang hari ini naik Rp150.000; di rincian tanggal tertulis "+ Rp150.000 pengeluaran pribadi anggota lain (tanpa rincian)" tanpa nama, catatan, atau kantong. **Bulan**: total naik; per kantong tidak. |
+| 5 | B: ketuk transaksi bersama milik A (kalau ada) lalu ubah. | Tetap bisa (aturan lama). Pada transaksi bersama milik A **tidak ada** bagian "Transaksi pribadi" (hanya pencatat yang punya). |
+| 6 | A: ketuk transaksi pribadi tadi → bagian **Transaksi pribadi** → ubah jadi **Bersama** → simpan. | Peringatan bahwa anggota lain akan melihat perubahan. Setelah disimpan, transaksi **muncul** di daftar B lengkap dengan catatan dan kantong, dan angka "pribadi anggota lain" B turun Rp150.000 (bergerak, tidak hilang). Ini bocoran yang diketahui. |
+| 7 | A: jadikan **Pribadi** lagi, lalu **hapus** transaksinya. | Angka total B turun kembali. |
+| 8 | A mencatat transaksi pribadi lagi. Lalu A: **Undang anggota** → keluarkan B. | Transaksi pribadi **B** (kalau ada) ikut terhapus; transaksi bersama B tetap ("mantan anggota"). Transaksi pribadi A tetap. |
+| 9 | C: Beranda dan Laporan. | Tidak ada pengaruh dari pribadi A/B. |
+| 10 | **Kelola kantong** → buka "Hapus kantong ini". | Ada kalimat tetap: transaksi pribadi anggota lain di kantong itu juga ikut terhapus dan tidak ditampilkan. |
+
+Hal yang **tidak** boleh terjadi: B melihat kantong, catatan, nama pencatat,
+atau jam transaksi pribadi A di layar mana pun, atau di respons jaringan
+(buka alat pengembang browser → Network pada Beranda dan Laporan B, cari
+`jumlah` atau `kantong_id` yang tidak ada di daftar B).
+
 ---
 
 ## C. Uji pengunjung tanpa login
@@ -257,7 +281,8 @@ membuka satu tempat lagi.
 
 | Pemeriksaan | Lulus bila |
 | --- | --- |
-| A. Uji otomatis | `SEMUA 270 UJI LULUS` |
+| A. Uji otomatis | `SEMUA 377 UJI LULUS` |
+| B6 | Anggota lain tidak pernah melihat catatan, kantong, atau nama pencatat transaksi pribadi; angkanya hanya ikut ke total |
 | B1 langkah 7-10 | Tidak pernah terlihat data rumah tangga lain |
 | B2 langkah 3-5 | Tidak ada tombol "Buat / gabung rumah tangga lain"; `/mulai` hanya menjelaskan |
 | B2 langkah 8 | "Kode ini sudah dipakai" |

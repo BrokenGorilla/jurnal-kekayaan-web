@@ -52,6 +52,20 @@ export function periksaCatatan(teks: string): Periksa<string | null> {
   return { nilai: catatan === "" ? null : catatan };
 }
 
+// Penanda pribadi pada PATCH berbentuk teks "true" atau "false" (selain itu
+// ditolak). Siapa yang boleh mengubahnya dijaga database (hanya pencatat).
+export function periksaPribadi(teks: string): Periksa<boolean> {
+  if (teks === "true") return { nilai: true };
+  if (teks === "false") return { nilai: false };
+  return { galat: "Pilihan pribadi tidak dikenali. Muat ulang halaman." };
+}
+
+// Kotak centang formulir "tambah": browser mengirim "on" bila dicentang, dan
+// tidak mengirim apa pun bila tidak.
+export function bacaCentang(teks: string): boolean {
+  return teks === "on";
+}
+
 // `hariIni` = tanggal hari ini menurut WIB (hariIniWib()).
 export function periksaTanggal(teks: string, hariIni: string): Periksa<string> {
   const tanggal = teks.trim();
@@ -71,7 +85,12 @@ export function periksaTanggal(teks: string, hariIni: string): Periksa<string> {
 // Ubah sebagian (PATCH): hanya kolom yang dikirim yang diperiksa/diubah.
 // ---------------------------------------------------------------------
 
-export type KolomTransaksi = "kantong_id" | "jumlah" | "catatan" | "tanggal";
+export type KolomTransaksi =
+  | "kantong_id"
+  | "jumlah"
+  | "catatan"
+  | "tanggal"
+  | "pribadi";
 
 // Kolom yang akan diubah di database (hanya yang benar-benar dikirim).
 export type PerubahanTransaksi = {
@@ -79,6 +98,7 @@ export type PerubahanTransaksi = {
   jumlah?: number;
   catatan?: string | null;
   tanggal?: string;
+  pribadi?: boolean;
 };
 
 // `isian` = nilai isian yang DIKIRIM (kolom yang tidak ada di sini berarti
@@ -108,6 +128,11 @@ export function susunPerubahan(
     if ("galat" in h) return { galat: h.galat };
     perubahan.tanggal = h.nilai;
   }
+  if (isian.pribadi !== undefined) {
+    const h = periksaPribadi(isian.pribadi);
+    if ("galat" in h) return { galat: h.galat };
+    perubahan.pribadi = h.nilai;
+  }
   if (Object.keys(perubahan).length === 0) {
     return { galat: "Tidak ada yang diubah." };
   }
@@ -123,6 +148,7 @@ export type NilaiTransaksi = {
   jumlah: number;
   catatan: string | null;
   tanggal: string;
+  pribadi: boolean;
 };
 
 // Dari nilai asal (saat lembar dibuka) dan nilai yang diinginkan pengguna,
@@ -131,12 +157,21 @@ export type NilaiTransaksi = {
 // orang lain pada kolom itu (saat lembar terbuka) tidak tertimpa.
 export function kolomYangBerubah(
   asal: NilaiTransaksi,
-  baru: { kantong_id: string; jumlah: string; catatan: string; tanggal: string },
+  baru: {
+    kantong_id: string;
+    jumlah: string;
+    catatan: string;
+    tanggal: string;
+    pribadi?: boolean;
+  },
 ): Partial<Record<KolomTransaksi, string>> {
   const hasil: Partial<Record<KolomTransaksi, string>> = {};
   if (baru.kantong_id !== asal.kantong_id) hasil.kantong_id = baru.kantong_id;
   if (baru.jumlah.trim() !== String(asal.jumlah)) hasil.jumlah = baru.jumlah;
   if (baru.catatan.trim() !== (asal.catatan ?? "")) hasil.catatan = baru.catatan;
   if (baru.tanggal !== asal.tanggal) hasil.tanggal = baru.tanggal;
+  if (baru.pribadi !== undefined && baru.pribadi !== asal.pribadi) {
+    hasil.pribadi = String(baru.pribadi);
+  }
   return hasil;
 }
