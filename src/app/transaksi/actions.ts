@@ -16,15 +16,17 @@ import {
   terjemahkanGalatDb,
   type HasilAksi,
 } from "@/lib/aksi";
-import { formatRupiah, pesanGalatRupiah, periksaRupiah } from "@/lib/format";
-import {
-  catatanValid,
-  MAKS_CATATAN,
-  MAKS_JUMLAH_TRANSAKSI,
-  TANGGAL_PALING_AWAL,
-} from "@/lib/konstanta";
+import { formatRupiah } from "@/lib/format";
 import { wajibLogin } from "@/lib/rumah-tangga";
-import { hariIniWib, tanggalNyata } from "@/lib/waktu";
+import {
+  periksaCatatan,
+  periksaJumlah,
+  periksaKantong,
+  periksaTanggal,
+  susunPerubahan,
+  type KolomTransaksi,
+} from "@/lib/transaksi";
+import { hariIniWib } from "@/lib/waktu";
 
 const PESAN_RT = "Rumah tangga tidak dikenali. Muat ulang halaman.";
 
@@ -35,67 +37,38 @@ type Isian = {
   tanggal: string;
 };
 
-// Membaca & memeriksa isian formulir transaksi (dipakai tambah dan ubah).
+// Membaca & memeriksa isian formulir TAMBAH transaksi (semua isian wajib ada).
+// Aturan tiap isian ada di src/lib/transaksi.ts (dipakai juga oleh "ubah").
 function bacaIsianTransaksi(
   formData: FormData,
 ): { galat: string; nilai: Record<string, string> } | Isian {
-  const kantongId = ambilTeks(formData, "kantong_id");
+  const kantongTeks = ambilTeks(formData, "kantong_id");
   const jumlahTeks = ambilTeks(formData, "jumlah").trim();
-  const catatan = ambilTeks(formData, "catatan").trim();
-  const tanggal = ambilTeks(formData, "tanggal").trim();
+  const catatanTeks = ambilTeks(formData, "catatan").trim();
+  const tanggalTeks = ambilTeks(formData, "tanggal").trim();
   const nilai = {
-    kantong_id: kantongId,
+    kantong_id: kantongTeks,
     jumlah: jumlahTeks,
-    catatan,
-    tanggal,
+    catatan: catatanTeks,
+    tanggal: tanggalTeks,
   };
 
-  if (!adalahUuid(kantongId)) {
-    return { galat: "Pilih kantong terlebih dahulu.", nilai };
-  }
-
-  const hasilJumlah = periksaRupiah(jumlahTeks);
-  if ("alasan" in hasilJumlah) {
-    // Angka raksasa: pakai pesan yang menyebut batas per transaksi.
-    const galat =
-      hasilJumlah.alasan === "terlalu_besar"
-        ? `Jumlah terlalu besar. Paling besar ${formatRupiah(MAKS_JUMLAH_TRANSAKSI)} per transaksi.`
-        : pesanGalatRupiah(hasilJumlah.alasan, "Jumlah");
-    return { galat, nilai };
-  }
-  const jumlah = hasilJumlah.angka;
-  if (jumlah <= 0) {
-    return { galat: "Jumlah harus lebih dari Rp0.", nilai };
-  }
-  if (jumlah > MAKS_JUMLAH_TRANSAKSI) {
-    return {
-      galat: `Jumlah terlalu besar. Paling besar ${formatRupiah(MAKS_JUMLAH_TRANSAKSI)} per transaksi.`,
-      nilai,
-    };
-  }
-
-  if (!catatanValid(catatan)) {
-    return {
-      galat: `Catatan maksimal ${MAKS_CATATAN} karakter, tanpa baris baru atau karakter tak terlihat.`,
-      nilai,
-    };
-  }
-
-  if (!tanggalNyata(tanggal)) {
-    return { galat: "Tanggal tidak valid. Pilih tanggal dari kalender.", nilai };
-  }
-  if (tanggal < TANGGAL_PALING_AWAL) {
-    return { galat: "Tanggal tidak boleh sebelum tahun 2000.", nilai };
-  }
+  const kantong = periksaKantong(kantongTeks);
+  if ("galat" in kantong) return { galat: kantong.galat, nilai };
+  const jumlah = periksaJumlah(jumlahTeks);
+  if ("galat" in jumlah) return { galat: jumlah.galat, nilai };
+  const catatan = periksaCatatan(catatanTeks);
+  if ("galat" in catatan) return { galat: catatan.galat, nilai };
   // "Hari ini" menurut Jakarta, bukan jam server (UTC).
-  if (tanggal > hariIniWib()) {
-    return {
-      galat: "Tanggal tidak boleh di masa depan (menurut waktu Jakarta).",
-      nilai,
-    };
-  }
+  const tanggal = periksaTanggal(tanggalTeks, hariIniWib());
+  if ("galat" in tanggal) return { galat: tanggal.galat, nilai };
 
-  return { kantongId, jumlah, catatan: catatan === "" ? null : catatan, tanggal };
+  return {
+    kantongId: kantong.nilai,
+    jumlah: jumlah.nilai,
+    catatan: catatan.nilai,
+    tanggal: tanggal.nilai,
+  };
 }
 
 export async function tambahTransaksi(
@@ -132,6 +105,9 @@ export async function tambahTransaksi(
   return { sukses: `Transaksi ${formatRupiah(isian.jumlah)} dicatat.` };
 }
 
+// Ubah transaksi SEBAGIAN: hanya kolom yang dikirim yang diperiksa dan
+// diubah (kantong_id, jumlah, catatan, tanggal). Kolom yang tidak dikirim
+// tidak disentuh, jadi perubahan orang lain pada kolom itu tidak tertimpa.
 export async function ubahTransaksi(
   _state: HasilAksi,
   formData: FormData,
@@ -140,18 +116,17 @@ export async function ubahTransaksi(
   const id = ambilTeks(formData, "transaksi_id");
   if (!adalahUuid(rt) || !adalahUuid(id)) return { galat: PESAN_RT };
 
-  const isian = bacaIsianTransaksi(formData);
-  if ("galat" in isian) return isian;
+  const isian: Partial<Record<KolomTransaksi, string>> = {};
+  for (const kolom of ["kantong_id", "jumlah", "catatan", "tanggal"] as const) {
+    if (formData.has(kolom)) isian[kolom] = ambilTeks(formData, kolom);
+  }
+  const hasil = susunPerubahan(isian, hariIniWib());
+  if ("galat" in hasil) return { galat: hasil.galat };
 
   const { supabase } = await wajibLogin();
   const { data, error } = await supabase
     .from("transaksi")
-    .update({
-      kantong_id: isian.kantongId,
-      jumlah: isian.jumlah,
-      catatan: isian.catatan,
-      tanggal: isian.tanggal,
-    })
+    .update(hasil.perubahan)
     .eq("id", id)
     .eq("rumah_tangga_id", rt)
     .select("id");

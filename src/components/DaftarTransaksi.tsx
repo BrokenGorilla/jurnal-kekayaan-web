@@ -21,6 +21,7 @@ import IkonKantong from "@/components/IkonKantong";
 import { kelasInput, kelasPesan, kelasTombol } from "@/components/gaya";
 import { formatJam, formatRupiah, formatTanggal } from "@/lib/format";
 import { MAKS_CATATAN, TANGGAL_PALING_AWAL } from "@/lib/konstanta";
+import { kolomYangBerubah, type NilaiTransaksi } from "@/lib/transaksi";
 import {
   bulanLengkap,
   namaBulanTahun,
@@ -88,6 +89,10 @@ export default function DaftarTransaksi({
   const idJudul = useId();
 
   const [idDipilih, setIdDipilih] = useState<string | null>(null);
+  // Nilai transaksi SAAT LEMBAR DIBUKA. Hanya kolom yang berbeda dari ini yang
+  // dikirim ke server, jadi perubahan orang lain pada kolom lain (selagi lembar
+  // terbuka) tidak tertimpa.
+  const [asal, setAsal] = useState<NilaiTransaksi | null>(null);
   const [pemakaianJauh, setPemakaianJauh] = useState<{
     kunci: string;
     hasil: Pemakaian;
@@ -173,6 +178,12 @@ export default function DaftarTransaksi({
   function buka(x: DataTransaksiLembar, elemen: HTMLElement) {
     barisAsalRef.current = elemen;
     setIdDipilih(x.id);
+    setAsal({
+      kantong_id: x.kantong_id,
+      jumlah: x.jumlah,
+      catatan: x.catatan,
+      tanggal: x.tanggal,
+    });
     setKantongBaru(x.kantong_id);
     setTanggalBaru(x.tanggal);
     setJumlahBaru(String(x.jumlah));
@@ -202,11 +213,11 @@ export default function DaftarTransaksi({
     });
   }
 
-  // Menyimpan perubahan lewat Server Action yang sudah ada. ubahTransaksi
-  // meminta keempat isian sekaligus, jadi yang tidak diubah dikirim ulang
-  // dengan nilai aslinya.
+  // Menyimpan perubahan lewat Server Action yang sudah ada. Yang dikirim
+  // HANYA kolom yang berbeda dari nilai saat lembar dibuka (`asal`); kolom
+  // lain tidak dikirim, jadi server tidak menyentuhnya.
   function simpan(
-    perubahan: Partial<{
+    pilihan: Partial<{
       kantong_id: string;
       tanggal: string;
       jumlah: string;
@@ -214,14 +225,23 @@ export default function DaftarTransaksi({
     }>,
     pesanBerhasil: string,
   ) {
-    if (!t) return;
+    if (!t || !asal) return;
+    // Mulai dari nilai asal, timpa dengan pilihan pengguna, lalu ambil yang
+    // benar-benar berbeda dari asal.
+    const berubah = kolomYangBerubah(asal, {
+      kantong_id: pilihan.kantong_id ?? asal.kantong_id,
+      jumlah: pilihan.jumlah ?? String(asal.jumlah),
+      catatan: pilihan.catatan ?? asal.catatan ?? "",
+      tanggal: pilihan.tanggal ?? asal.tanggal,
+    });
+    if (Object.keys(berubah).length === 0) {
+      setGalat("Tidak ada yang diubah.");
+      return;
+    }
     const fd = new FormData();
     fd.set("rt", rumahTanggaId);
     fd.set("transaksi_id", t.id);
-    fd.set("kantong_id", perubahan.kantong_id ?? t.kantong_id);
-    fd.set("jumlah", perubahan.jumlah ?? String(t.jumlah));
-    fd.set("catatan", perubahan.catatan ?? t.catatan ?? "");
-    fd.set("tanggal", perubahan.tanggal ?? t.tanggal);
+    for (const [kolom, nilai] of Object.entries(berubah)) fd.set(kolom, nilai);
     setGalat(null);
     mulaiProses(async () => {
       try {
@@ -492,7 +512,7 @@ export default function DaftarTransaksi({
               </ul>
               <button
                 type="button"
-                disabled={sibuk || kantongBaru === t.kantong_id}
+                disabled={sibuk || kantongBaru === (asal?.kantong_id ?? t.kantong_id)}
                 onClick={() =>
                   simpan(
                     { kantong_id: kantongBaru },
@@ -501,7 +521,7 @@ export default function DaftarTransaksi({
                 }
                 className={kelasTombol.utama + " mt-3"}
               >
-                {kantongBaru === t.kantong_id
+                {kantongBaru === (asal?.kantong_id ?? t.kantong_id)
                   ? "Pilih kantong tujuan"
                   : `Pindah ke ${kantongTujuan?.nama ?? "kantong ini"}`}
               </button>
@@ -529,7 +549,7 @@ export default function DaftarTransaksi({
               )}
               <button
                 type="button"
-                disabled={sibuk || !tanggalSah || tanggalBaru === t.tanggal}
+                disabled={sibuk || !tanggalSah || tanggalBaru === (asal?.tanggal ?? t.tanggal)}
                 onClick={() =>
                   simpan(
                     { tanggal: tanggalBaru },
@@ -585,8 +605,8 @@ export default function DaftarTransaksi({
                   type="button"
                   disabled={
                     sibuk ||
-                    (jumlahBaru.trim() === String(t.jumlah) &&
-                      catatanBaru.trim() === (t.catatan ?? ""))
+                    (jumlahBaru.trim() === String(asal?.jumlah ?? t.jumlah) &&
+                      catatanBaru.trim() === (asal?.catatan ?? t.catatan ?? ""))
                   }
                   onClick={() =>
                     simpan(
