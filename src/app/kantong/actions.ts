@@ -16,6 +16,10 @@ import {
 } from "@/lib/aksi";
 import { pesanGalatRupiah, periksaRupiah } from "@/lib/format";
 import { MAKS_NAMA, namaValid } from "@/lib/konstanta";
+import {
+  susunPerubahanKantong,
+  type KolomKantong,
+} from "@/lib/kantong";
 import { wajibLogin } from "@/lib/rumah-tangga";
 
 const PESAN_RT = "Rumah tangga tidak dikenali. Muat ulang halaman.";
@@ -133,6 +137,40 @@ export async function ubahKantong(
     .select("id");
   if (error) return { galat: terjemahkanGalatDb(error) };
   // Nol baris = kantong tidak ada (atau bukan milik rumah tangga Anda).
+  if (!data || data.length === 0) {
+    return { galat: "Kantong tidak ditemukan. Mungkin sudah dihapus." };
+  }
+
+  revalidatePath("/", "layout");
+  return { sukses: "Perubahan disimpan." };
+}
+
+// Ubah SEBAGIAN kantong (dipakai lembar "Kelola" di halaman detail): hanya
+// kolom yang dikirim yang diperiksa dan diubah. ubahKantong di atas tetap
+// dipakai halaman Kelola kantong dan tidak berubah.
+export async function ubahKantongSebagian(
+  _state: HasilAksi,
+  formData: FormData,
+): Promise<HasilAksi> {
+  const rt = ambilTeks(formData, "rt");
+  const id = ambilTeks(formData, "kantong_id");
+  if (!adalahUuid(rt) || !adalahUuid(id)) return { galat: PESAN_RT };
+
+  const isian: Partial<Record<KolomKantong, string>> = {};
+  for (const kolom of ["nama", "limit_bulanan", "variabel"] as const) {
+    if (formData.has(kolom)) isian[kolom] = ambilTeks(formData, kolom);
+  }
+  const hasil = susunPerubahanKantong(isian);
+  if ("galat" in hasil) return { galat: hasil.galat };
+
+  const { supabase } = await wajibLogin();
+  const { data, error } = await supabase
+    .from("kantong")
+    .update(hasil.perubahan)
+    .eq("id", id)
+    .eq("rumah_tangga_id", rt)
+    .select("id");
+  if (error) return { galat: terjemahkanGalatDb(error) };
   if (!data || data.length === 0) {
     return { galat: "Kantong tidak ditemukan. Mungkin sudah dihapus." };
   }

@@ -269,7 +269,7 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
           )}
 
           {adaRingkasan ? (
-            <BarisCincinKantong kantong={kartuUrut} />
+            <BarisCincinKantong kantong={kartuUrut} rumahTanggaId={aktif.id} />
           ) : (
             <ul className="grid grid-cols-2 items-start gap-3">
               {kantong.map((k) => (
