@@ -1,11 +1,12 @@
 -- =====================================================================
--- UJI PRIVASI OTOMATIS (jalankan SETELAH migrasi 1 sampai 9)
+-- UJI PRIVASI OTOMATIS (jalankan SETELAH migrasi 1 sampai 9 dan 11)
+-- (Migrasi 10 tidak dibutuhkan uji ini; bila ada, jalankan juga.)
 -- =====================================================================
 -- Cara memakai: SQL Editor -> New query -> tempel SELURUH isi file ini
 -- -> Run.
 --
 -- Apa yang terjadi:
---   1. Skrip membuat 7 pengguna PALSU (A sampai G) dan beberapa rumah
+--   1. Skrip membuat 10 pengguna PALSU (A sampai G, lalu P, Q, R) dan beberapa rumah
 --      tangga, lalu "menyamar" jadi tiap pengguna untuk mencoba hal-hal
 --      yang SEHARUSNYA berhasil dan yang SEHARUSNYA ditolak.
 --   2. Di akhir, skrip SENGAJA berhenti dengan sebuah ERROR yang isinya
@@ -90,6 +91,46 @@ as $$
 $$;
 
 
+-- sql_tambah_pribadi(): seperti sql_tambah(), tetapi menyebut kolom pribadi
+-- (bisa true, false, atau null untuk menguji aturan "wajib terisi").
+create or replace function pg_temp.sql_tambah_pribadi(p_rt uuid, p_kantong uuid, p_jumlah text, p_catatan text, p_tanggal date, p_pribadi boolean)
+returns text
+language sql
+as $$
+  select format('with x as (insert into public.transaksi (rumah_tangga_id, kantong_id, jumlah, catatan, tanggal, pribadi) values (%L, %L, %s, %L, %L, %L) returning id) select id::text from x',
+                p_rt, p_kantong, p_jumlah, p_catatan, p_tanggal, p_pribadi);
+$$;
+
+-- sql_lain(): jumlah pribadi anggota LAIN per tanggal, sebagai 'tanggal=jumlah;...'
+-- ('-' bila tidak ada baris).
+create or replace function pg_temp.sql_lain(p_rt uuid, p_dari date, p_sampai date)
+returns text
+language sql
+as $$
+  select format('select coalesce(string_agg(l.tanggal::text || ''='' || l.jumlah, '';'' order by l.tanggal), ''-'') from public.laporan_pribadi_lain(%L, %L, %L) l',
+                p_rt, p_dari, p_sampai);
+$$;
+
+-- sql_total(): bagian yang terlihat (laporan_harian) + bagian pribadi orang lain.
+create or replace function pg_temp.sql_total(p_rt uuid, p_dari date, p_sampai date)
+returns text
+language sql
+as $$
+  select format('select ((select coalesce(sum(jumlah), 0) from public.laporan_harian(%1$L, %2$L, %3$L)) + (select coalesce(sum(jumlah), 0) from public.laporan_pribadi_lain(%1$L, %2$L, %3$L)))::text',
+                p_rt, p_dari, p_sampai);
+$$;
+
+-- sql_ringkas_lain(): ringkasan pribadi orang lain pada "waktu acuan" tertentu.
+-- Hasil: hari_ini|awal_minggu|awal_bulan|harian|mingguan|bulanan.
+create or replace function pg_temp.sql_ringkas_lain(p_rt uuid, p_waktu text)
+returns text
+language sql
+as $$
+  select format('select h.hari_ini::text || ''|'' || h.awal_minggu::text || ''|'' || h.awal_bulan::text || ''|'' || h.terpakai_harian || ''|'' || h.terpakai_mingguan || ''|'' || h.terpakai_bulanan from private.hitung_ringkasan_pribadi_lain(%L, %L::timestamptz) h',
+                p_rt, p_waktu);
+$$;
+
+
 do $uji$
 declare
   -- Tujuh pengguna palsu.
@@ -131,6 +172,20 @@ declare
   v_k2 uuid;
   v_k3 uuid;
   v_kx uuid;       -- kantong lain di rumah tangga A (untuk uji pindah kantong)
+  -- Bagian 10 (transaksi pribadi, migrasi 11): rumah tangga P beranggota P, Q, R.
+  v_p uuid := gen_random_uuid();
+  v_q uuid := gen_random_uuid();
+  v_r uuid := gen_random_uuid();
+  v_rt_p uuid;
+  v_kp1 uuid;
+  v_kp2 uuid;
+  v_kp3 uuid;
+  v_tp_bersama uuid;
+  v_tp_priv1 uuid;
+  v_tp_priv2 uuid;
+  v_tp_kemarin uuid;
+  v_tp_q uuid;
+  v_tot bigint;
 begin
   -- ---------- Persiapan (dijalankan sebagai admin database) ----------
   insert into auth.users (id, email) values
@@ -1058,9 +1113,10 @@ begin
     select count(*)::text from public.laporan_harian(%L, '2026-02-22', '2026-03-02')$q$, v_rt_e));
   v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:belum_login', 'Tanpa login (role authenticated tanpa sub) ditolak', r);
 
-  -- ---- Siap Tahap 4: RLS tetap berlaku DI DALAM fungsi (security invoker).
-  -- Kita pasang sementara aturan "baris bernilai 600 disembunyikan" (seperti nanti
-  -- transaksi pribadi orang lain disembunyikan). Angka laporan harus ikut berkurang.
+  -- ---- RLS tetap berlaku DI DALAM fungsi (security invoker).
+  -- Kita pasang sementara aturan "baris bernilai 600 disembunyikan". Angka laporan
+  -- harus ikut berkurang. (Transaksi pribadi orang lain memakai mekanisme yang sama,
+  -- tetapi angkanya ditambal kembali oleh laporan_pribadi_lain; lihat bagian 10.)
   execute 'create policy uji_sembunyi on public.transaksi as restrictive for select to authenticated using (jumlah <> 600)';
   r := pg_temp.coba(v_e, 'authenticated', format($q$
     select sum(jumlah)::text || '|' || sum(banyak_transaksi)::text from public.laporan_harian(%L, '2026-03-01', '2026-03-01')$q$, v_rt_e));
@@ -1123,7 +1179,413 @@ begin
   v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon ditolak mengubah tanggal transaksi', r);
 
   -- =================================================================
-  v_lap := v_lap || E'\n== 10. Akun pembuat dihapus ==\n';
+  v_lap := v_lap || E'\n== 10. Transaksi pribadi (migrasi 11) ==\n';
+  -- =================================================================
+  -- Rumah tangga baru "P": pembuat P, anggota Q dan R. Orang luar: B (rumah
+  -- tangga lain) dan pengguna anonim/anon. Sengaja rumah tangga terpisah agar
+  -- bagian lain uji ini tidak terpengaruh.
+  --   Data utama (tanggal hari ini = H):
+  --     bersama  : P, Rp25.000, kantong 1 (dilihat semua anggota)
+  --     priv1    : P, Rp150.000, kantong 1, catatan 'hadiah'   (pribadi)
+  --     priv2    : P, Rp50.000,  kantong 2, catatan 'rahasia'  (pribadi)
+  --     kemarin  : P, Rp7.000,   kantong 1, H-1                (pribadi)
+  --     milikq   : Q, Rp30.000,  kantong 1, catatan 'milik Q'  (pribadi)
+  --   Jumlah semua = Rp262.000 pada rentang H-1 sampai H.
+  insert into auth.users (id, email) values
+    (v_p, 'uji-p@uji.invalid'), (v_q, 'uji-q@uji.invalid'), (v_r, 'uji-r@uji.invalid');
+  r := pg_temp.coba(v_p, 'authenticated', $q$select public.buat_rumah_tangga('Keluarga P')::text$q$);
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (buat RT P): %', r; end if;
+  v_rt_p := substr(r, 4)::uuid;
+  r := pg_temp.coba(v_p, 'authenticated', format('select public.pakai_contoh_kantong(%L)::text', v_rt_p));
+  if r <> 'OK:9' then raise exception 'Persiapan gagal (kantong P): %', r; end if;
+  select id into v_kp1 from public.kantong where rumah_tangga_id = v_rt_p order by urutan, dibuat_pada limit 1;
+  select id into v_kp2 from public.kantong where rumah_tangga_id = v_rt_p order by urutan, dibuat_pada offset 1 limit 1;
+  foreach v_x in array array[v_q::text, v_r::text] loop
+    r := pg_temp.coba(v_p, 'authenticated', format('select public.buat_kode_undangan(%L)', v_rt_p));
+    if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (kode P): %', r; end if;
+    r := pg_temp.coba(v_x::uuid, 'authenticated', pg_temp.sql_gabung(substr(r, 4)));
+    if r <> 'OK:ok:' || v_rt_p then raise exception 'Persiapan gagal (gabung P): %', r; end if;
+  end loop;
+
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '25000', 'bersama', v_hari, false));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (bersama): %', r; end if;
+  v_tp_bersama := substr(r, 4)::uuid;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '150000', 'hadiah', v_hari, true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (priv1): %', r; end if;
+  v_tp_priv1 := substr(r, 4)::uuid;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp2, '50000', 'rahasia', v_hari, true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (priv2): %', r; end if;
+  v_tp_priv2 := substr(r, 4)::uuid;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '7000', 'kemarin', v_hari - 1, true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (kemarin): %', r; end if;
+  v_tp_kemarin := substr(r, 4)::uuid;
+  r := pg_temp.coba(v_q, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '30000', 'milik Q', v_hari, true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (milik Q): %', r; end if;
+  v_tp_q := substr(r, 4)::uuid;
+
+  select coalesce(sum(jumlah), 0) into v_tot from public.transaksi
+   where rumah_tangga_id = v_rt_p and tanggal >= v_hari - 1 and tanggal <= v_hari;
+  v_lap := v_lap || pg_temp.baris(v_tot = 262000, 'Persiapan: jumlah semua transaksi rumah tangga P (H-1 sampai H) = Rp262.000', v_tot::text);
+
+  -- ---- A. Struktur
+  select count(*) into v_n from pg_attribute
+   where attrelid = 'public.transaksi'::regclass and attname = 'pribadi'
+     and attnotnull and atttypid = 'boolean'::regtype and not attisdropped;
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Kolom transaksi.pribadi ada, bertipe boolean dan wajib terisi', v_n::text);
+  select count(*) into v_n from pg_policies where schemaname = 'public' and tablename = 'transaksi';
+  v_lap := v_lap || pg_temp.baris(v_n = 4, 'Tabel transaksi tetap punya 4 policy', v_n::text);
+  select count(*) into v_n from pg_policies
+   where schemaname = 'public' and tablename = 'transaksi'
+     and cmd in ('SELECT', 'UPDATE', 'DELETE') and qual like '%pribadi%';
+  v_lap := v_lap || pg_temp.baris(v_n = 3, 'Policy lihat, ubah, dan hapus sama-sama memeriksa kolom pribadi', v_n::text);
+  select count(*) into v_n from pg_policies
+   where schemaname = 'public' and tablename = 'transaksi' and cmd = 'UPDATE' and with_check like '%pribadi%';
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Policy ubah juga memeriksa pribadi pada baris SESUDAH diubah (with check)', v_n::text);
+  v_lap := v_lap || pg_temp.baris(
+    has_column_privilege('authenticated', 'public.transaksi', 'pribadi', 'insert')
+    and has_column_privilege('authenticated', 'public.transaksi', 'pribadi', 'update')
+    and not has_column_privilege('anon', 'public.transaksi', 'pribadi', 'select')
+    and not has_column_privilege('anon', 'public.transaksi', 'pribadi', 'insert')
+    and not has_column_privilege('anon', 'public.transaksi', 'pribadi', 'update'),
+    'Izin kolom pribadi: pengguna login boleh isi/ubah, anon tidak punya izin apa pun', 'izin kolom salah');
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah(v_rt_p, v_kp1, '1', 'tanpa kolom', v_hari - 2));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (tanpa kolom): %', r; end if;
+  select pribadi::text into v_judul from public.transaksi where id = substr(r, 4)::uuid;
+  v_lap := v_lap || pg_temp.baris(v_judul = 'false', 'Transaksi yang dibuat TANPA menyebut pribadi otomatis bersama (default false)', coalesce(v_judul, 'null'));
+  delete from public.transaksi where id = substr(r, 4)::uuid;
+
+  -- ---- B. Siapa melihat apa
+  r := pg_temp.coba(v_p, 'authenticated', format('select count(*)::text from public.transaksi where rumah_tangga_id = %L', v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:4', 'Pencatat (P) melihat 4 transaksi: 1 bersama + 3 pribadinya sendiri', r);
+  r := pg_temp.coba(v_q, 'authenticated', format('select count(*)::text from public.transaksi where rumah_tangga_id = %L', v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2', 'Q melihat 2 transaksi: yang bersama dan pribadinya sendiri (bukan pribadi P)', r);
+  r := pg_temp.coba(v_r, 'authenticated', format('select count(*)::text from public.transaksi where rumah_tangga_id = %L', v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'R melihat 1 transaksi: hanya yang bersama', r);
+  r := pg_temp.coba(v_b, 'authenticated', format('select count(*)::text from public.transaksi where rumah_tangga_id = %L', v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Orang luar (B, rumah tangga lain) tidak melihat satu pun transaksi rumah tangga P', r);
+  r := pg_temp.coba(v_p, 'authenticated', 'select count(*)::text from public.transaksi where pribadi');
+  v_lap := v_lap || pg_temp.baris(r = 'OK:3', 'P melihat 3 baris pribadi (semuanya miliknya)', r);
+  r := pg_temp.coba(v_q, 'authenticated', 'select count(*)::text from public.transaksi where pribadi');
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Q hanya melihat 1 baris pribadi (miliknya sendiri)', r);
+  r := pg_temp.coba(v_r, 'authenticated', 'select count(*)::text from public.transaksi where pribadi');
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'R tidak melihat baris pribadi mana pun', r);
+  r := pg_temp.coba(v_q, 'authenticated', format('select count(*)::text from public.transaksi where id = %L', v_tp_priv1));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Q tidak menemukan transaksi pribadi P walau tahu id-nya', r);
+  r := pg_temp.coba(v_r, 'authenticated', $q$select count(*)::text from public.transaksi where catatan in ('hadiah', 'rahasia', 'milik Q')$q$);
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'R tidak bisa menemukan catatan pribadi dengan menyaring isi catatan', r);
+  r := pg_temp.coba(v_r, 'authenticated', $q$select string_agg(catatan, ',' order by catatan) from public.transaksi$q$);
+  v_lap := v_lap || pg_temp.baris(r = 'OK:bersama', 'Semua catatan yang terlihat R: hanya "bersama"', r);
+  r := pg_temp.coba(v_p, 'authenticated', format('select kantong_id::text from public.transaksi where id = %L', v_tp_priv1));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:' || v_kp1::text, 'Pencatat melihat kantong asal transaksi pribadinya', r);
+  r := pg_temp.coba(v_q, 'authenticated', format('select kantong_id::text from public.transaksi where id = %L', v_tp_priv1));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:NULL', 'Anggota lain tidak mendapat kantong asal transaksi pribadi P (tidak ada baris)', r);
+  r := pg_temp.coba(v_p, 'authenticated', format('select dicatat_oleh::text from public.transaksi where id = %L', v_tp_q));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:NULL', 'P tidak melihat transaksi pribadi Q (identitas pencatat tidak ikut terlihat)', r);
+
+  -- Mengubah/menghapus transaksi pribadi orang lain: 0 baris, SAMA PERSIS dengan id yang tidak ada.
+  r := pg_temp.coba(v_q, 'authenticated', format($q$
+    with x as (update public.transaksi set jumlah = 1 where id = %L returning 1) select count(*)::text from x$q$, v_tp_priv1));
+  v_judul := pg_temp.coba(v_q, 'authenticated', format($q$
+    with x as (update public.transaksi set jumlah = 1 where id = %L returning 1) select count(*)::text from x$q$, gen_random_uuid()));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0' and r = v_judul, 'Q tidak bisa MENGUBAH transaksi pribadi P: 0 baris, sama dengan id yang tidak ada', r || ' vs ' || v_judul);
+  r := pg_temp.coba(v_q, 'authenticated', format($q$
+    with x as (delete from public.transaksi where id = %L returning 1) select count(*)::text from x$q$, v_tp_priv1));
+  v_judul := pg_temp.coba(v_q, 'authenticated', format($q$
+    with x as (delete from public.transaksi where id = %L returning 1) select count(*)::text from x$q$, gen_random_uuid()));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0' and r = v_judul, 'Q tidak bisa MENGHAPUS transaksi pribadi P: 0 baris, sama dengan id yang tidak ada', r || ' vs ' || v_judul);
+  r := pg_temp.coba(v_r, 'authenticated', format($q$
+    with x as (update public.transaksi set kantong_id = %L where id = %L returning 1) select count(*)::text from x$q$, v_kp2, v_tp_priv1));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'R tidak bisa memindahkan transaksi pribadi P ke kantong lain (0 baris)', r);
+  r := pg_temp.coba(v_q, 'authenticated', format($q$
+    with x as (update public.transaksi set pribadi = false where id = %L returning 1) select count(*)::text from x$q$, v_tp_priv1));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Q tidak bisa "membuka" transaksi pribadi P menjadi bersama (0 baris)', r);
+  select count(*) into v_n from public.transaksi
+   where id = v_tp_priv1 and jumlah = 150000 and catatan = 'hadiah' and pribadi and dicatat_oleh = v_p;
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Setelah semua percobaan itu, transaksi pribadi P utuh (jumlah, catatan, pribadi, pencatat)', v_n::text);
+
+  -- Transaksi bersama tetap boleh disentuh semua anggota; menjadikannya pribadi hanya boleh pencatat.
+  r := pg_temp.coba(v_q, 'authenticated', format($q$
+    with x as (update public.transaksi set catatan = 'bersama' where id = %L returning 1) select count(*)::text from x$q$, v_tp_bersama));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Transaksi BERSAMA buatan P tetap boleh diubah anggota lain (Q)', r);
+  r := pg_temp.coba(v_q, 'authenticated', format($q$
+    with x as (update public.transaksi set pribadi = true where id = %L returning 1) select count(*)::text from x$q$, v_tp_bersama));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:kolom_terkunci', 'Q tidak bisa menjadikan transaksi bersama buatan P menjadi pribadi (kolom_terkunci)', r);
+  r := pg_temp.coba(v_q, 'postgres', format($q$
+    with x as (update public.transaksi set pribadi = true where id = %L returning 1) select count(*)::text from x$q$, v_tp_bersama));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:kolom_terkunci', 'Lapis kedua (trigger): Q tak bisa mengubah pribadi milik P bahkan dengan role berkuasa', r);
+  r := pg_temp.coba(v_q, 'authenticated', format('select count(*)::text from public.transaksi where id = %L', v_tp_bersama));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Transaksi bersama tetap terlihat Q setelah percobaan tadi', r);
+  begin
+    update public.transaksi set pribadi = true where id = v_tp_bersama;
+    update public.transaksi set pribadi = false where id = v_tp_bersama;
+    v_judul := 'ok';
+  exception when others then
+    v_judul := sqlerrm;
+  end;
+  v_lap := v_lap || pg_temp.baris(v_judul = 'ok', 'Admin database (tanpa pengguna login) tetap bisa mengubah kolom pribadi', v_judul);
+
+  -- Pencatat boleh mengubah, menghapus, dan membalik penanda transaksinya sendiri.
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '1', 'sementara', v_hari - 3, true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (sementara): %', r; end if;
+  v_x := substr(r, 4);
+  r := pg_temp.coba(v_p, 'authenticated', format($q$
+    with x as (update public.transaksi set jumlah = 2, catatan = 'diubah' where id = %L returning 1) select count(*)::text from x$q$, v_x::uuid));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Pencatat boleh mengubah transaksi pribadinya sendiri', r);
+  r := pg_temp.coba(v_p, 'authenticated', format($q$
+    with x as (delete from public.transaksi where id = %L returning 1) select count(*)::text from x$q$, v_x::uuid));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Pencatat boleh menghapus transaksi pribadinya sendiri', r);
+
+  -- ---- Menambah: pencatat tidak bisa dipalsukan, pribadi wajib terisi
+  r := pg_temp.coba(v_q, 'authenticated', format($q$
+    with x as (insert into public.transaksi (rumah_tangga_id, kantong_id, jumlah, tanggal, pribadi, dicatat_oleh) values (%L, %L, 1000, %L, true, %L) returning 1) select count(*)::text from x$q$, v_rt_p, v_kp1, v_hari, v_p));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'Q tidak bisa menulis transaksi pribadi "atas nama P" (dicatat_oleh tak bisa dipalsukan)', r);
+  r := pg_temp.coba(v_q, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '1000', 'kosong', v_hari, null));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23502:', 'pribadi tidak boleh kosong (NULL) saat menambah', r);
+  r := pg_temp.coba(v_b, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '1000', 'orang luar', v_hari, true));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'Orang luar (B) tidak bisa menambah transaksi pribadi ke rumah tangga P', r);
+  select (dicatat_oleh = v_q and pribadi)::text into v_judul from public.transaksi where id = v_tp_q;
+  v_lap := v_lap || pg_temp.baris(v_judul = 'true', 'Transaksi pribadi Q tercatat atas nama Q (otomatis) dan bertanda pribadi', coalesce(v_judul, 'null'));
+  r := pg_temp.coba(null, 'anon', 'select count(*)::text from public.transaksi where pribadi');
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon ditolak membaca transaksi pribadi', r);
+  r := pg_temp.coba(null, 'anon', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '1000', 'anon', v_hari, true));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon ditolak menambah transaksi pribadi', r);
+
+  -- ---- C. Fungsi agregat: hanya angka per tanggal, hanya milik ORANG LAIN
+  -- Rentang H-1 sampai H. Dari sisi R: pribadi P (7.000 kemarin; 150.000+50.000 hari ini)
+  -- dan pribadi Q (30.000 hari ini) = 7.000 dan 230.000.
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:' || (v_hari - 1)::text || '=7000;' || v_hari::text || '=230000',
+    'R melihat jumlah pribadi anggota lain per tanggal: kemarin Rp7.000, hari ini Rp230.000 (tanpa rincian)', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:' || v_hari::text || '=30000',
+    'P melihat hanya pribadi orang lain (Q Rp30.000); pribadinya sendiri TIDAK dihitung dua kali', r);
+  r := pg_temp.coba(v_q, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:' || (v_hari - 1)::text || '=7000;' || v_hari::text || '=200000',
+    'Q melihat pribadi P saja: kemarin Rp7.000, hari ini Rp200.000 (transaksi bersama tidak ikut)', r);
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 1, v_hari - 1));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:' || (v_hari - 1)::text || '=7000', 'Rentang satu hari (batas inklusif) hanya memuat hari itu', r);
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_lain(v_rt_p, date '2020-01-01', date '2020-01-10'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:-', 'Rentang tanpa transaksi pribadi: 0 baris (bukan galat)', r);
+
+  -- Angka total yang dilihat SETIAP anggota sama: bagian terlihat + bagian pribadi orang lain.
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_total(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:262000', 'Total P (terlihat Rp232.000 + pribadi lain Rp30.000) = Rp262.000', r);
+  r := pg_temp.coba(v_q, 'authenticated', pg_temp.sql_total(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:262000', 'Total Q (terlihat Rp55.000 + pribadi lain Rp207.000) = Rp262.000', r);
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_total(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:262000', 'Total R (terlihat Rp25.000 + pribadi lain Rp237.000) = Rp262.000, sama dengan P dan Q', r);
+
+  -- Fungsi lama TIDAK membocorkan pribadi orang lain (tetap berhak-pemanggil).
+  r := pg_temp.coba(v_r, 'authenticated', format($q$
+    select coalesce(sum(jumlah), 0)::text || '|' || coalesce(sum(banyak_transaksi), 0)::text from public.laporan_harian(%L, %L, %L)$q$, v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:25000|1', 'laporan_harian untuk R hanya memuat yang terlihat R: Rp25.000, 1 transaksi', r);
+  r := pg_temp.coba(v_q, 'authenticated', format($q$
+    select coalesce(sum(jumlah), 0)::text || '|' || coalesce(sum(banyak_transaksi), 0)::text from public.laporan_harian(%L, %L, %L)$q$, v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:55000|2', 'laporan_harian untuk Q memuat bersama + pribadi Q sendiri: Rp55.000, 2 transaksi', r);
+  r := pg_temp.coba(v_p, 'authenticated', format($q$
+    select coalesce(sum(jumlah), 0)::text || '|' || coalesce(sum(banyak_transaksi), 0)::text from public.laporan_harian(%L, %L, %L)$q$, v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:232000|4', 'laporan_harian untuk P memuat bersama + 3 pribadi P sendiri: Rp232.000, 4 transaksi', r);
+  r := pg_temp.coba(v_r, 'authenticated', format($q$select coalesce(sum(terpakai_harian), 0)::text from public.ringkasan_kantong(%L)$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:25000', 'ringkasan_kantong (per kantong) untuk R: pemakaian hari ini hanya Rp25.000, tanpa pribadi orang lain', r);
+  r := pg_temp.coba(v_q, 'authenticated', format($q$select coalesce(sum(terpakai_harian), 0)::text from public.ringkasan_kantong(%L)$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:55000', 'ringkasan_kantong untuk Q: Rp55.000 (bersama + miliknya)', r);
+  r := pg_temp.coba(v_p, 'authenticated', format($q$select coalesce(sum(terpakai_harian), 0)::text from public.ringkasan_kantong(%L)$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:225000', 'ringkasan_kantong untuk P: Rp225.000 hari ini (bersama + 2 pribadi hari ini)', r);
+
+  -- ringkasan_pribadi_lain (untuk hero Beranda): hari ini.
+  r := pg_temp.coba(v_r, 'authenticated', format('select terpakai_harian::text from public.ringkasan_pribadi_lain(%L)', v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:230000', 'ringkasan_pribadi_lain untuk R: hari ini Rp230.000', r);
+  r := pg_temp.coba(v_p, 'authenticated', format('select terpakai_harian::text from public.ringkasan_pribadi_lain(%L)', v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:30000', 'ringkasan_pribadi_lain untuk P: hari ini Rp30.000 (hanya milik Q)', r);
+  r := pg_temp.coba(v_q, 'authenticated', format('select terpakai_harian::text from public.ringkasan_pribadi_lain(%L)', v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:200000', 'ringkasan_pribadi_lain untuk Q: hari ini Rp200.000 (hanya milik P)', r);
+
+  -- Jejak yang sengaja masih ada: menjadikan transaksi bersama pribadi memindahkan angkanya.
+  update public.transaksi set pribadi = true where id = v_tp_bersama;
+  r := pg_temp.coba(v_r, 'authenticated', format('select terpakai_harian::text from public.ringkasan_pribadi_lain(%L)', v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:255000', 'Bocoran yang diketahui: transaksi bersama dijadikan pribadi, angka pribadi R naik Rp25.000 (dan transaksinya hilang dari daftar R)', r);
+  r := pg_temp.coba(v_r, 'authenticated', format('select count(*)::text from public.transaksi where id = %L', v_tp_bersama));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Transaksi yang dijadikan pribadi hilang dari daftar R', r);
+  update public.transaksi set pribadi = false where id = v_tp_bersama;
+
+  -- Rumah tangga lain tidak ikut: B mencatat pribadi di rumah tangganya sendiri.
+  r := pg_temp.coba(v_b, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_b, v_kb, '99999', 'milik B', v_hari, true));
+  v_lap := v_lap || pg_temp.baris(left(r, 3) = 'OK:', 'B mencatat transaksi pribadi di rumah tangganya sendiri', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:' || v_hari::text || '=30000', 'Pribadi rumah tangga lain (B) tidak masuk angka rumah tangga P', r);
+
+  -- ---- Bentuk dan keamanan fungsi
+  select count(*) into v_n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+   where s.nspname = 'private' and p.proname = 'jumlah_pribadi_lain'
+     and pg_get_function_result(p.oid) = 'TABLE(tanggal date, jumlah bigint)';
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Hasil fungsi inti hanya dua kolom: tanggal dan jumlah (tanpa kantong, catatan, pencatat, banyaknya)', v_n::text);
+  select count(*) into v_n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+   where s.nspname = 'public' and p.proname = 'laporan_pribadi_lain'
+     and pg_get_function_result(p.oid) = 'TABLE(tanggal date, jumlah bigint)';
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Hasil laporan_pribadi_lain hanya dua kolom: tanggal dan jumlah', v_n::text);
+  select count(*) into v_n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+   where s.nspname = 'private' and p.proname = 'jumlah_pribadi_lain'
+     and p.prosecdef and p.proconfig @> array['search_path=""'];
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Fungsi inti: security definer dengan search_path kosong', v_n::text);
+  select count(*) into v_n from pg_proc p
+   where p.proname in ('laporan_pribadi_lain', 'ringkasan_pribadi_lain', 'hitung_ringkasan_pribadi_lain');
+  v_lap := v_lap || pg_temp.baris(v_n = 3, 'Tiga fungsi pembungkus terpasang', v_n::text);
+  select count(*) into v_n from pg_proc p
+   where p.proname in ('laporan_pribadi_lain', 'ringkasan_pribadi_lain', 'hitung_ringkasan_pribadi_lain',
+                       'laporan_harian', 'ringkasan_kantong', 'hitung_ringkasan')
+     and p.prosecdef;
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Pembungkus dan fungsi lama (laporan_harian, ringkasan_*) BUKAN security definer', v_n::text);
+  select count(*) into v_n from pg_proc p
+   where p.proname in ('laporan_pribadi_lain', 'ringkasan_pribadi_lain', 'hitung_ringkasan_pribadi_lain', 'jumlah_pribadi_lain')
+     and not (p.proconfig @> array['search_path=""']);
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Keempat fungsi baru memakai search_path kosong', v_n::text);
+  v_lap := v_lap || pg_temp.baris(
+    not has_function_privilege('anon', 'private.jumlah_pribadi_lain(uuid,date,date)', 'execute')
+    and not has_function_privilege('anon', 'public.laporan_pribadi_lain(uuid,date,date)', 'execute')
+    and not has_function_privilege('anon', 'public.ringkasan_pribadi_lain(uuid)', 'execute')
+    and not has_function_privilege('anon', 'private.hitung_ringkasan_pribadi_lain(uuid,timestamptz)', 'execute')
+    and has_function_privilege('authenticated', 'public.laporan_pribadi_lain(uuid,date,date)', 'execute')
+    and has_function_privilege('authenticated', 'public.ringkasan_pribadi_lain(uuid)', 'execute'),
+    'anon tidak boleh menjalankan fungsi baru; authenticated boleh menjalankan yang publik', 'izin eksekusi salah');
+  v_lap := v_lap || pg_temp.baris(
+    not has_function_privilege('authenticated', 'private.hapus_pribadi_yatim()', 'execute')
+    and not has_function_privilege('authenticated', 'private.hapus_pribadi_anggota_keluar()', 'execute')
+    and not has_function_privilege('anon', 'private.hapus_pribadi_yatim()', 'execute'),
+    'Fungsi pembersih (trigger) tidak bisa dijalankan langsung oleh pengguna', 'izin eksekusi salah');
+
+  -- ---- Penjaga masukan fungsi agregat
+  r := pg_temp.coba(null, 'anon', pg_temp.sql_lain(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon ditolak menjalankan laporan_pribadi_lain', r);
+  r := pg_temp.coba(null, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:belum_login', 'Tanpa login (role authenticated tanpa sub) ditolak', r);
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 1, v_hari),
+                    format('{"sub":"%s","is_anonymous":true}', v_r));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:akun_anonim', 'Akun anonim ditolak', r);
+  r := pg_temp.coba(v_b, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'Orang luar (B) ditolak: bukan_anggota', r);
+  r := pg_temp.coba(v_b, 'authenticated', pg_temp.sql_lain(gen_random_uuid(), v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'Rumah tangga yang tidak ada dijawab sama persis (tidak membocorkan keberadaan)', r);
+  r := pg_temp.coba(v_b, 'authenticated', format('select count(*)::text from private.jumlah_pribadi_lain(%L, %L, %L)', v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'Fungsi inti memeriksa keanggotaan sendiri (bukan hanya pembungkusnya)', r);
+  r := pg_temp.coba(null, 'anon', format('select count(*)::text from private.jumlah_pribadi_lain(%L, %L, %L)', v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 3) = 'ERR', 'anon tidak bisa memanggil fungsi inti secara langsung', r);
+  r := pg_temp.coba(v_r, 'authenticated', format('select count(*)::text from public.laporan_pribadi_lain(%L, null, %L)', v_rt_p, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:rentang_tidak_valid', 'Tanggal awal kosong (null) ditolak', r);
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari, v_hari - 1));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:rentang_tidak_valid', 'Rentang terbalik ditolak', r);
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 401, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:rentang_tidak_valid', 'Rentang 401 hari ditolak (batas 400 hari)', r);
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 400, v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 3) = 'OK:', 'Rentang tepat 400 hari masih diterima', r);
+
+  -- ---- Periode WIB pada ringkasan_pribadi_lain (tanggal tetap di masa lalu)
+  --   P mencatat pribadi: 28 Feb 2026 (Sab) Rp1.000 | 1 Mar (Min) Rp20.000 | 2 Mar (Sen) Rp300.000
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '1000', null, date '2026-02-28', true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (F1): %', r; end if;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '20000', null, date '2026-03-01', true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (F2): %', r; end if;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '300000', null, date '2026-03-02', true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (F3): %', r; end if;
+
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_ringkas_lain(v_rt_p, '2026-03-01 16:59:59+00'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2026-03-01|2026-02-23|2026-03-01|20000|21000|20000',
+    'Tepat 23.59.59 WIB Minggu 1 Mar: hari Rp20.000, pekan (sejak Sen 23 Feb) Rp21.000, bulan Rp20.000', r);
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_ringkas_lain(v_rt_p, '2026-03-01 17:00:00+00'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2026-03-02|2026-03-02|2026-03-01|300000|300000|320000',
+    'Tepat 00.00 WIB Senin 2 Mar: hari dan pekan baru Rp300.000, bulan Rp320.000', r);
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_ringkas_lain(v_rt_p, '2026-02-28 16:59:59+00'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2026-02-28|2026-02-23|2026-02-01|1000|1000|1000',
+    'Tepat 23.59.59 WIB Sabtu 28 Feb: Rp1.000 untuk hari, pekan, dan bulan Februari', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_ringkas_lain(v_rt_p, '2026-03-01 17:00:00+00'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2026-03-02|2026-03-02|2026-03-01|0|0|0',
+    'P tidak menghitung pribadinya sendiri sebagai "pribadi orang lain" (semua 0)', r);
+  foreach v_x in array array['2026-03-01 16:59:59+00', '2026-03-01 17:00:00+00', '2026-02-28 16:59:59+00',
+                             '2026-01-01 00:00:00+00', '2026-12-31 20:00:00+00', '2026-06-14 00:00:00+00'] loop
+    r := pg_temp.coba(v_r, 'authenticated', format($q$
+      select ((select h.hari_ini::text || '|' || h.awal_minggu::text || '|' || h.awal_bulan::text from private.hitung_ringkasan(%L, %L::timestamptz) h limit 1)
+            = (select h.hari_ini::text || '|' || h.awal_minggu::text || '|' || h.awal_bulan::text from private.hitung_ringkasan_pribadi_lain(%L, %L::timestamptz) h))::text$q$,
+      v_rt_p, v_x, v_rt_p, v_x));
+    v_lap := v_lap || pg_temp.baris(r = 'OK:true', 'Batas hari/pekan/bulan sama persis dengan migrasi 8 pada ' || v_x, r);
+  end loop;
+
+  -- ---- Batas 1.000 transaksi menghitung SEMUA baris, termasuk pribadi yang tak terlihat
+  select count(*) into v_n from public.transaksi where rumah_tangga_id = v_rt_p;
+  insert into public.transaksi (rumah_tangga_id, kantong_id, jumlah, catatan, tanggal, dicatat_oleh, pribadi)
+    select v_rt_p, v_kp1, 1, 'isi batas', v_hari, v_p, true from generate_series(1, 1000 - v_n);
+  select count(*) into v_n from public.transaksi where rumah_tangga_id = v_rt_p;
+  v_lap := v_lap || pg_temp.baris(v_n = 1000, 'Persiapan: rumah tangga P berisi 1.000 transaksi (kebanyakan pribadi P)', v_n::text);
+  r := pg_temp.coba(v_r, 'authenticated', format('select (count(*) < 100)::text from public.transaksi where rumah_tangga_id = %L', v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:true', 'R hanya melihat sedikit transaksi (yang pribadi tersembunyi)', r);
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '1000', 'ke-1001', v_hari, false));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:batas_transaksi', 'R ditolak batas 1.000 walau melihat jauh lebih sedikit (batas menghitung semua baris)', r);
+  delete from public.transaksi where rumah_tangga_id = v_rt_p and catatan = 'isi batas';
+  select count(*) into v_n from public.transaksi where rumah_tangga_id = v_rt_p;
+  v_lap := v_lap || pg_temp.baris(v_n < 100, 'Pembersihan: baris pengisi batas dihapus', v_n::text);
+
+  -- ---- Hapus kantong: transaksi pribadi di dalamnya ikut terhapus (perilaku yang diketahui)
+  r := pg_temp.coba(v_p, 'authenticated', format($q$
+    with x as (insert into public.kantong (rumah_tangga_id, nama, limit_bulanan) values (%L, 'Uji hapus', 100000) returning id) select id::text from x$q$, v_rt_p));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (kantong uji hapus): %', r; end if;
+  v_kp3 := substr(r, 4)::uuid;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp3, '7777', 'dalam kantong', v_hari, true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (isi kantong uji hapus): %', r; end if;
+  r := pg_temp.coba(v_r, 'authenticated', format($q$
+    with x as (delete from public.kantong where id = %L returning 1) select count(*)::text from x$q$, v_kp3));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'R menghapus kantong yang berisi transaksi pribadi P (kantongnya terlihat R, isinya tidak)', r);
+  select count(*) into v_n from public.transaksi where kantong_id = v_kp3;
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Transaksi pribadi di kantong itu ikut terhapus (aplikasi harus memperingatkan)', v_n::text);
+
+  -- ---- Anggota dikeluarkan / akun dihapus: transaksi PRIBADI-nya ikut terhapus
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '1100', 'R bersama', v_hari, false));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (R bersama): %', r; end if;
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '2200', 'R pribadi', v_hari, true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (R pribadi): %', r; end if;
+  select count(*) into v_n from public.transaksi where dicatat_oleh = v_p and pribadi and rumah_tangga_id = v_rt_p;
+  v_total_a := v_n;
+  r := pg_temp.coba(v_p, 'authenticated', format('select public.keluarkan_anggota(%L, %L)::text', v_rt_p, v_r));
+  v_lap := v_lap || pg_temp.baris(left(r, 3) = 'OK:', 'Pembuat P mengeluarkan R', r);
+  select count(*) into v_n from public.transaksi where dicatat_oleh = v_r and pribadi;
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Transaksi pribadi R ikut terhapus saat R dikeluarkan', v_n::text);
+  select count(*) into v_n from public.transaksi where dicatat_oleh = v_r and not pribadi;
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Transaksi BERSAMA R tetap ada (ditulis "mantan anggota" di layar)', v_n::text);
+  select count(*) into v_n from public.transaksi where dicatat_oleh = v_p and pribadi and rumah_tangga_id = v_rt_p;
+  v_lap := v_lap || pg_temp.baris(v_n = v_total_a, 'Transaksi pribadi P tidak terganggu', v_n::text || ' (seharusnya ' || v_total_a || ')');
+  select count(*) into v_n from public.transaksi where dicatat_oleh = v_q and pribadi;
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Transaksi pribadi Q tidak terganggu', v_n::text);
+  r := pg_temp.coba(v_r, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'R yang sudah dikeluarkan tidak bisa lagi membaca angka pribadi rumah tangga P', r);
+
+  -- Jaring kedua: pencatat dikosongkan database (akun dihapus: on delete set null).
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '3300', 'yatim', v_hari, true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (yatim): %', r; end if;
+  v_x := substr(r, 4);
+  update public.transaksi set dicatat_oleh = null where id = v_x::uuid;
+  select count(*) into v_n from public.transaksi where id = v_x::uuid;
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Baris pribadi yang pencatatnya dikosongkan database ikut terhapus (tidak jadi baris yatim)', v_n::text);
+  r := pg_temp.coba(v_q, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '4400', 'Q dua', v_hari, true));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (Q dua): %', r; end if;
+  r := pg_temp.coba(v_q, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '5500', 'Q bersama', v_hari, false));
+  if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (Q bersama): %', r; end if;
+  begin
+    delete from auth.users where id = v_q;
+    v_judul := 'ok';
+  exception when others then
+    v_judul := sqlerrm;
+  end;
+  v_lap := v_lap || pg_temp.baris(v_judul = 'ok', 'Menghapus akun Q (punya transaksi pribadi dan bersama) tidak menimbulkan galat', v_judul);
+  select count(*) into v_n from public.transaksi where rumah_tangga_id = v_rt_p and catatan in ('milik Q', 'Q dua');
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Akun Q dihapus: semua transaksi pribadi Q ikut terhapus', v_n::text);
+  select count(*) into v_n from public.transaksi where rumah_tangga_id = v_rt_p and catatan = 'Q bersama' and dicatat_oleh is null;
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Transaksi bersama Q tetap ada, pencatatnya kosong ("akun yang sudah dihapus")', v_n::text);
+  select count(*) into v_n from public.transaksi where rumah_tangga_id = v_rt_p and pribadi and dicatat_oleh is null;
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Tidak ada baris pribadi tanpa pencatat yang tersisa di rumah tangga P', v_n::text);
+  select count(*) into v_n from public.transaksi where dicatat_oleh = v_p and pribadi and rumah_tangga_id = v_rt_p;
+  v_lap := v_lap || pg_temp.baris(v_n = v_total_a, 'Transaksi pribadi P tetap utuh setelah R dikeluarkan dan Q dihapus', v_n::text || ' (seharusnya ' || v_total_a || ')');
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_lain(v_rt_p, v_hari - 1, v_hari));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:-', 'P tidak lagi melihat angka pribadi orang lain (anggota lain sudah tiada)', r);
+
+  -- =================================================================
+  v_lap := v_lap || E'\n== 11. Akun pembuat dihapus ==\n';
   -- =================================================================
   select count(*) into v_total_a from public.transaksi where dicatat_oleh = v_a;
   v_lap := v_lap || pg_temp.baris(v_total_a > 0, 'Persiapan: A tercatat sebagai pencatat beberapa transaksi', v_total_a::text);
