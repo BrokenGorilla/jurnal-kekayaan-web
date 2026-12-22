@@ -14,7 +14,7 @@
 // diubah: jumlah kolom mengikuti panjang daftar. Jangan menambah tab yang
 // halamannya belum ada.
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -132,6 +132,22 @@ function adalahHalamanAplikasi(alamat: string): boolean {
   );
 }
 
+// Garis kecil berdenyut di dasar tombol: "sedang membuka halaman ini".
+// useLinkStatus() memberi pending = true sejak tombol ditekan sampai halaman
+// (atau kerangkanya) mulai tampil. Syarat Next.js: komponen ini harus berada
+// DI DALAM <Link>, karena yang dibaca adalah status Link pembungkusnya.
+// Garisnya selalu ada dan hanya dibuat tembus pandang, jadi tombol tidak
+// bergeser saat penanda muncul.
+function PenandaMembuka() {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      aria-hidden="true"
+      className={`absolute bottom-0 left-1/2 h-1 w-8 -translate-x-1/2 rounded-full bg-teal-tengah ${pending ? "animate-pulse" : "opacity-0"}`}
+    />
+  );
+}
+
 export default function NavBawah() {
   const alamat = usePathname();
   if (!adalahHalamanAplikasi(alamat)) return null;
@@ -154,7 +170,7 @@ export default function NavBawah() {
               <li key={item.id}>
                 <Link
                   href={item.href}
-                  className="flex min-h-14 w-full flex-col items-center justify-end gap-0.5 rounded-tombol px-1 text-[11px] font-extrabold text-teal-gelap"
+                  className="relative flex min-h-14 w-full flex-col items-center justify-end gap-0.5 rounded-tombol px-1 text-[11px] font-extrabold text-teal-gelap"
                 >
                   <span
                     aria-hidden="true"
@@ -163,6 +179,7 @@ export default function NavBawah() {
                     {item.ikon}
                   </span>
                   <span>{item.label}</span>
+                  <PenandaMembuka />
                 </Link>
               </li>
             );
@@ -172,7 +189,7 @@ export default function NavBawah() {
               <Link
                 href={item.href}
                 aria-current={aktif ? "page" : undefined}
-                className={`flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-tombol px-1 text-[11px] font-semibold ${aktif ? "text-teal-gelap" : "text-teks-sekunder"}`}
+                className={`relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-tombol px-1 text-[11px] font-semibold ${aktif ? "text-teal-gelap" : "text-teks-sekunder"}`}
               >
                 {/* Tab aktif ditandai dua cara: latar mint di ikon DAN tulisan tebal. */}
                 <span
@@ -183,6 +200,7 @@ export default function NavBawah() {
                 <span className={aktif ? "font-extrabold" : ""}>
                   {item.label}
                 </span>
+                <PenandaMembuka />
               </Link>
             </li>
           );

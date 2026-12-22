@@ -14,7 +14,7 @@ const AWALAN_AUTH = "/auth";
 //
 // Ini hanya "satpam di pintu depan" supaya pengalaman pengguna mulus.
 // Pemeriksaan yang sesungguhnya tetap dilakukan lagi di halaman (lihat
-// src/app/page.tsx), karena proxy bukan satu-satunya lapisan keamanan.
+// src/lib/rumah-tangga.ts), karena proxy bukan satu-satunya lapisan keamanan.
 export async function updateSession(request: NextRequest) {
   const { url, anonKey } = getSupabaseEnv();
 

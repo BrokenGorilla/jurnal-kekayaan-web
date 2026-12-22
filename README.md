@@ -307,7 +307,9 @@ src/
 ├── app/
 │   ├── layout.tsx            Kerangka semua halaman: SATU pembungkus max-w-[480px] untuk header, halaman, dan navigasi bawah; huruf Plus Jakarta Sans lewat next/font
 │   ├── globals.css           TOKEN DESAIN gaya "Jurnal Kekayaan v1": warna, radius, huruf (satu-satunya tempat kode warna)
-│   ├── page.tsx              BERANDA: hero sisa bulan ini, baris cincin kantong (ketuk = lembar bawah), formulir catat, 20 transaksi terbaru
+│   ├── (beranda)/            Beranda di alamat "/" (nama dalam kurung tidak ikut jadi alamat)
+│   │   ├── loading.tsx       Kerangka abu-abu Beranda; file loading.tsx serupa ada di kantong, kantong/[id], kantong/kelola, laporan, email, undang
+│   │   └── page.tsx          BERANDA: hero sisa bulan ini, baris cincin kantong (ketuk = lembar bawah), formulir catat, 20 transaksi terbaru
 │   ├── masuk/page.tsx        Halaman Masuk
 │   ├── daftar/page.tsx       Halaman Daftar
 │   ├── mulai/
@@ -328,6 +330,7 @@ src/
 │       └── callback/route.ts Menerima klik tautan konfirmasi dari email
 └── components/
     ├── Header.tsx            Header + label "Mode demo: pakai data karangan"
+    ├── Kerangka.tsx          Balok abu-abu berdenyut, bahan semua file loading.tsx
     ├── Hero.tsx              Kartu gradien teal di puncak Beranda (angka besar, cincin persen, 3 chip)
     ├── NavBawah.tsx          Navigasi bawah sticky; daftar tab = array ITEM_NAV (Beranda | + Catat | Kantong)
     ├── AnggotaHeader.tsx     Lingkaran inisial anggota di header Beranda (maks 3 + "+N")

@@ -49,16 +49,16 @@ export type Konteks = {
 export async function muatKonteks(rt: unknown): Promise<Konteks> {
   const { supabase, user } = await wajibLogin();
 
-  const [anggota, rumah] = await Promise.all([
-    supabase
-      .from("anggota_rumah_tangga")
-      .select("rumah_tangga_id, peran, bergabung_pada")
-      .eq("user_id", user.id)
-      .order("bergabung_pada", { ascending: true }),
-    supabase.from("rumah_tangga").select("id, nama"),
-  ]);
+  // SATU query: baris keanggotaan saya, sekaligus nama rumah tangganya.
+  // Tulisan rumah_tangga(id, nama) meminta Supabase mengikuti kunci asing
+  // rumah_tangga_id dan menyertakan baris yang ditunjuk. RLS tetap berlaku di
+  // KEDUA tabel: kalau rumah tangganya tidak boleh dilihat, isinya null.
+  const { data, error } = await supabase
+    .from("anggota_rumah_tangga")
+    .select("peran, rumah_tangga(id, nama)")
+    .eq("user_id", user.id)
+    .order("bergabung_pada", { ascending: true });
 
-  const error = anggota.error ?? rumah.error;
   if (error) {
     return {
       supabase,
@@ -69,19 +69,15 @@ export async function muatKonteks(rt: unknown): Promise<Konteks> {
     };
   }
 
-  const namaPerId = new Map(
-    (rumah.data ?? []).map((r) => [r.id as string, r.nama as string]),
-  );
+  // Tanpa tipe database, TypeScript mengira rumah_tangga berupa daftar.
+  // Sebenarnya satu objek, karena satu keanggotaan menunjuk satu rumah tangga.
+  const baris = (data ?? []) as unknown as {
+    peran: Peran;
+    rumah_tangga: { id: string; nama: string } | null;
+  }[];
   const daftar: RumahTangga[] = [];
-  for (const a of anggota.data ?? []) {
-    const nama = namaPerId.get(a.rumah_tangga_id as string);
-    if (nama !== undefined) {
-      daftar.push({
-        id: a.rumah_tangga_id as string,
-        nama,
-        peran: a.peran as Peran,
-      });
-    }
+  for (const { peran, rumah_tangga: rumah } of baris) {
+    if (rumah) daftar.push({ id: rumah.id, nama: rumah.nama, peran });
   }
 
   const dipilih = adalahUuid(rt) ? daftar.find((d) => d.id === rt) : undefined;
