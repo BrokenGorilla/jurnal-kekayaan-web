@@ -38,6 +38,7 @@ const MAKS_TAMPIL = 15;
 type BarisKantong = {
   id: string;
   nama: string;
+  ikon: string | null;
   limit_bulanan: number;
   limit_harian: number | null;
   limit_mingguan: number | null;
@@ -91,14 +92,14 @@ export default async function DetailKantong({
       adalahUuid(id)
         ? supabase
             .from("kantong")
-            .select("id, nama, limit_bulanan, limit_harian, limit_mingguan, variabel")
+            .select("id, nama, ikon, limit_bulanan, limit_harian, limit_mingguan, variabel")
             .eq("id", id)
             .eq("rumah_tangga_id", aktif.id)
             .limit(1)
         : Promise.resolve({ data: [], error: null }),
       supabase
         .from("kantong")
-        .select("id, nama, limit_bulanan")
+        .select("id, nama, ikon, limit_bulanan")
         .eq("rumah_tangga_id", aktif.id)
         .order("urutan", { ascending: true })
         .order("dibuat_pada", { ascending: true }),
@@ -195,6 +196,7 @@ export default async function DetailKantong({
   const daftarKantong = (semuaHasil.data ?? []) as {
     id: string;
     nama: string;
+    ikon: string | null;
     limit_bulanan: number;
   }[];
 
@@ -231,7 +233,7 @@ export default async function DetailKantong({
           aria-hidden="true"
           className="grid h-11 w-11 shrink-0 place-items-center rounded-ikon bg-mint text-teal-gelap"
         >
-          <IkonKantong nama={k.nama} />
+          <IkonKantong nama={k.nama} ikon={k.ikon} />
         </span>
         <h1 className="min-w-0 flex-1 break-words text-xl font-extrabold leading-tight">
           {k.nama}
@@ -241,6 +243,7 @@ export default async function DetailKantong({
           kantong={{
             id: k.id,
             nama: k.nama,
+            ikon: k.ikon,
             limit_bulanan: k.limit_bulanan,
             variabel: k.variabel,
           }}

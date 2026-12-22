@@ -7,13 +7,16 @@
 
 import { pesanGalatRupiah, periksaRupiah } from "@/lib/format";
 import { MAKS_NAMA, namaValid } from "@/lib/konstanta";
+import { adalahKunciIkon } from "@/lib/tampilan";
 
-export type KolomKantong = "nama" | "limit_bulanan" | "variabel";
+export type KolomKantong = "nama" | "limit_bulanan" | "variabel" | "ikon";
 
 export type PerubahanKantong = {
   nama?: string;
   limit_bulanan?: number;
   variabel?: boolean;
+  // null = kembali ke otomatis (dari nama).
+  ikon?: string | null;
 };
 
 // `isian` = nilai yang DIKIRIM (kolom yang tidak ada berarti "jangan ubah").
@@ -47,6 +50,16 @@ export function susunPerubahanKantong(
     }
     perubahan.variabel = isian.variabel === "ya";
   }
+  if (isian.ikon !== undefined) {
+    // Teks kosong = "otomatis dari nama" (disimpan sebagai NULL).
+    if (isian.ikon === "") {
+      perubahan.ikon = null;
+    } else if (adalahKunciIkon(isian.ikon)) {
+      perubahan.ikon = isian.ikon;
+    } else {
+      return { galat: "Ikon yang dipilih tidak dikenali." };
+    }
+  }
 
   if (Object.keys(perubahan).length === 0) {
     return { galat: "Tidak ada yang diubah." };
@@ -56,6 +69,8 @@ export function susunPerubahanKantong(
 
 export type NilaiKantong = {
   nama: string;
+  // null = otomatis dari nama.
+  ikon: string | null;
   limit_bulanan: number;
   variabel: boolean;
 };
@@ -64,7 +79,8 @@ export type NilaiKantong = {
 // HANYA kolom yang berbeda (dalam bentuk isian teks siap kirim).
 export function kolomKantongBerubah(
   asal: NilaiKantong,
-  baru: { nama: string; limit_bulanan: string; variabel: boolean },
+  // `ikon` kosong ("") = otomatis dari nama.
+  baru: { nama: string; limit_bulanan: string; variabel: boolean; ikon: string },
 ): Partial<Record<KolomKantong, string>> {
   const hasil: Partial<Record<KolomKantong, string>> = {};
   if (baru.nama.trim() !== asal.nama) hasil.nama = baru.nama;
@@ -72,5 +88,6 @@ export function kolomKantongBerubah(
     hasil.limit_bulanan = baru.limit_bulanan;
   }
   if (baru.variabel !== asal.variabel) hasil.variabel = baru.variabel ? "ya" : "tidak";
+  if (baru.ikon !== (asal.ikon ?? "")) hasil.ikon = baru.ikon;
   return hasil;
 }

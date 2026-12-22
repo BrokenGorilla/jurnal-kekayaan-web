@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   inisial,
   kunciIkon,
+  pilihIkon,
+  adalahKunciIkon,
+  DAFTAR_IKON,
   periodeTerparah,
   sisaHariBulan,
   statusKeseluruhan,
@@ -62,6 +65,7 @@ describe("sisaHariBulan", () => {
 const baris = (periode: DataKantong["periode"]): DataKantong => ({
   id: "x",
   nama: "x",
+  ikon: null,
   variabel: true,
   periode,
 });
@@ -110,8 +114,8 @@ describe("susunDataKantong", () => {
   it("menggabungkan kantong dengan ringkasan; tanpa ringkasan = 0", () => {
     const hasil = susunDataKantong(
       [
-        { id: "1", nama: "Makan", limit_bulanan: 1000, limit_harian: 30, limit_mingguan: 200, variabel: true },
-        { id: "2", nama: "Sewa", limit_bulanan: 500, limit_harian: null, limit_mingguan: null, variabel: false },
+        { id: "1", nama: "Makan", ikon: null, limit_bulanan: 1000, limit_harian: 30, limit_mingguan: 200, variabel: true },
+        { id: "2", nama: "Sewa", ikon: "mobil", limit_bulanan: 500, limit_harian: null, limit_mingguan: null, variabel: false },
       ],
       [{ kantong_id: "1", terpakai_harian: 10, terpakai_mingguan: 50, terpakai_bulanan: 400 }],
     );
@@ -119,5 +123,31 @@ describe("susunDataKantong", () => {
     expect(hasil[0].periode[2].terpakai).toBe(400);
     expect(hasil[1].periode).toHaveLength(1);
     expect(hasil[1].periode[0].terpakai).toBe(0);
+  });
+});
+
+describe("pilihIkon (pilihan pengguna atau otomatis dari nama)", () => {
+  it("memakai pilihan pengguna bila sah, apa pun namanya", () => {
+    expect(pilihIkon("Makan siang", "mobil")).toBe("mobil");
+  });
+  it("null, kosong, atau tidak dikenal = otomatis dari nama", () => {
+    expect(pilihIkon("Makan siang", null)).toBe("dapur");
+    expect(pilihIkon("Makan siang", undefined)).toBe("dapur");
+    expect(pilihIkon("Makan siang", "")).toBe("dapur");
+    expect(pilihIkon("Makan siang", "roket")).toBe("dapur");
+    expect(pilihIkon("Tanpa kata kunci", null)).toBe("dompet");
+  });
+});
+
+describe("DAFTAR_IKON dan adalahKunciIkon", () => {
+  it("10 ikon, kunci unik, semuanya dikenali", () => {
+    expect(DAFTAR_IKON).toHaveLength(10);
+    expect(new Set(DAFTAR_IKON.map((i) => i.kunci)).size).toBe(10);
+    for (const i of DAFTAR_IKON) expect(adalahKunciIkon(i.kunci)).toBe(true);
+  });
+  it("menolak nilai selain kunci yang sah", () => {
+    for (const x of ["", "Rumah", "roket", null, undefined, 5]) {
+      expect(adalahKunciIkon(x)).toBe(false);
+    }
   });
 });

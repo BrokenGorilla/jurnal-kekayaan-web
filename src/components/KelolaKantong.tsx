@@ -8,9 +8,10 @@
 // (yang sudah ada). Pemeriksaan login, bentuk isian, dan penjagaan database
 // (RLS) tetap di sisi server.
 //
-// Ikon: tidak ada kolom ikon di database. Ikon dipilih otomatis dari kata di
-// nama kantong (lihat kunciIkon), jadi mengganti nama = mengganti ikon. Lembar
-// ini menampilkan pratinjau ikon dari nama yang sedang diketik.
+// Ikon: pengguna boleh memilih ikon sendiri (kolom `ikon`, migrasi 13). Pilihan
+// "Otomatis" (nilai kosong, disimpan NULL) memilih ikon dari kata di nama
+// kantong, jadi mengganti nama = mengganti ikon. Pratinjau ada di sebelah
+// kiri judul lembar.
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
@@ -18,6 +19,7 @@ import { hapusKantong, ubahKantongSebagian } from "@/app/kantong/actions";
 import IkonKantong from "@/components/IkonKantong";
 import { kelasInput, kelasPesan, kelasTombol } from "@/components/gaya";
 import { MAKS_NAMA } from "@/lib/konstanta";
+import { DAFTAR_IKON } from "@/lib/tampilan";
 import { kolomKantongBerubah, type NilaiKantong } from "@/lib/kantong";
 
 export default function KelolaKantong({
@@ -40,6 +42,8 @@ export default function KelolaKantong({
   const [nama, setNama] = useState(kantong.nama);
   const [limit, setLimit] = useState(String(kantong.limit_bulanan));
   const [variabel, setVariabel] = useState(kantong.variabel);
+  // "" = otomatis dari nama.
+  const [ikon, setIkon] = useState(kantong.ikon ?? "");
   const [yakinHapus, setYakinHapus] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -54,6 +58,7 @@ export default function KelolaKantong({
   function buka() {
     const nilai: NilaiKantong = {
       nama: kantong.nama,
+      ikon: kantong.ikon,
       limit_bulanan: kantong.limit_bulanan,
       variabel: kantong.variabel,
     };
@@ -61,6 +66,7 @@ export default function KelolaKantong({
     setNama(nilai.nama);
     setLimit(String(nilai.limit_bulanan));
     setVariabel(nilai.variabel);
+    setIkon(nilai.ikon ?? "");
     setYakinHapus(false);
     setGalat(null);
     dialogRef.current?.showModal();
@@ -76,7 +82,12 @@ export default function KelolaKantong({
     requestAnimationFrame(() => tombolRef.current?.focus());
   }
 
-  const berubah = kolomKantongBerubah(asal, { nama, limit_bulanan: limit, variabel });
+  const berubah = kolomKantongBerubah(asal, {
+    nama,
+    limit_bulanan: limit,
+    variabel,
+    ikon,
+  });
   const adaPerubahan = Object.keys(berubah).length > 0;
 
   function simpan() {
@@ -172,7 +183,7 @@ export default function KelolaKantong({
               aria-hidden="true"
               className="grid h-11 w-11 shrink-0 place-items-center rounded-ikon bg-mint text-teal-gelap"
             >
-              <IkonKantong nama={nama} />
+              <IkonKantong nama={nama} ikon={ikon || null} />
             </span>
             <h2
               id={idJudul}
@@ -214,12 +225,34 @@ export default function KelolaKantong({
                 onChange={(e) => setNama(e.target.value)}
                 className={kelasInput + " mt-1"}
               />
-              <p className="mt-1 text-xs text-teks-sekunder">
-                Ikon dipilih otomatis dari kata di nama (mis. “makan”,
-                “transport”, “listrik”), jadi mengganti nama juga mengganti
-                ikon. Pratinjaunya ada di sebelah kiri judul.
-              </p>
             </div>
+            <fieldset className="min-w-0">
+              <legend className="text-sm font-semibold text-tinta">Ikon</legend>
+              <div className="mt-1 grid grid-cols-4 gap-2">
+                {[{ kunci: "", label: "Otomatis" }, ...DAFTAR_IKON].map((i) => (
+                  <label key={i.kunci || "otomatis"} className="relative">
+                    <input
+                      type="radio"
+                      name={idJudul + "-ikon"}
+                      value={i.kunci}
+                      checked={ikon === i.kunci}
+                      disabled={sibuk}
+                      onChange={() => setIkon(i.kunci)}
+                      className="peer sr-only"
+                    />
+                    <span className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-tombol bg-latar px-1 py-1.5 text-center text-[11px] font-semibold text-tinta peer-checked:bg-mint peer-checked:ring-2 peer-checked:ring-teal-tengah peer-focus-visible:ring-2 peer-focus-visible:ring-teal-tengah">
+                      <IkonKantong nama={nama} ikon={i.kunci || null} ukuran={22} />
+                      {i.label}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-teks-sekunder">
+                “Otomatis” memilih ikon dari kata di nama (mis. “makan”,
+                “transport”, “listrik”), jadi mengganti nama juga mengganti
+                ikon. Pilihan lain mengunci ikon, apa pun namanya.
+              </p>
+            </fieldset>
             <div>
               <label htmlFor={idJudul + "-limit"} className="text-sm font-semibold text-tinta">
                 Limit bulanan (Rupiah)

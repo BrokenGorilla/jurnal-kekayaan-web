@@ -201,6 +201,7 @@ export type BarisHarian = {
 export type KantongLaporan = {
   id: string;
   nama: string;
+  ikon: string | null;
   limit_bulanan: number;
   limit_harian: number | null;
   variabel: boolean;

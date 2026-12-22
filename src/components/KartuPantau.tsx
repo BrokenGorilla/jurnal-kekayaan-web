@@ -42,7 +42,7 @@ export default function KartuPantau({
       >
         <div className="flex items-start justify-between gap-2">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-ikon bg-mint text-teal-gelap">
-            <IkonKantong nama={kantong.nama} />
+            <IkonKantong nama={kantong.nama} ikon={kantong.ikon} />
           </span>
           <CincinPersen
             persen={t.persen}

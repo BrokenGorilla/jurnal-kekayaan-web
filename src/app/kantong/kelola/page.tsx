@@ -20,6 +20,7 @@ export const metadata: Metadata = { title: "Kelola kantong | Jurnal Kekayaan" };
 type Kantong = {
   id: string;
   nama: string;
+  ikon: string | null;
   limit_bulanan: number;
   variabel: boolean;
 };
@@ -73,7 +74,7 @@ export default async function KelolaKantong({
 
   const { data, error } = await supabase
     .from("kantong")
-    .select("id, nama, limit_bulanan, variabel")
+    .select("id, nama, ikon, limit_bulanan, variabel")
     .eq("rumah_tangga_id", aktif.id)
     .order("urutan", { ascending: true })
     .order("dibuat_pada", { ascending: true });
@@ -146,7 +147,7 @@ export default async function KelolaKantong({
               <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-3">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-ikon bg-mint text-teal-gelap">
-                    <IkonKantong nama={k.nama} />
+                    <IkonKantong nama={k.nama} ikon={k.ikon} />
                   </span>
                   <span className="break-words font-bold">{k.nama}</span>
                 </span>

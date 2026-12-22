@@ -40,7 +40,9 @@ Panduan ini untuk pengguna biasa; tidak perlu tahu cara membuat program.
 3. **Siapkan kantong.** Kantong adalah pos pengeluaran dengan batas bulanan
    (limit), misalnya Makan atau Transportasi. Di Beranda, tekan **Pakai contoh
    kantong** untuk 9 kantong siap pakai, atau buat sendiri lewat *Kelola
-   kantong*. Limit dan nama bisa diubah kapan saja.
+   kantong*. Limit dan nama bisa diubah kapan saja. Ikon kantong dipilih
+   otomatis dari namanya; untuk memilih ikon sendiri, buka kantongnya, tekan
+   **Kelola**, lalu pilih salah satu dari 10 ikon (atau **Otomatis**).
 4. **Catat pengeluaran.** Tekan tombol **+ Catat** di bawah, pilih kantong,
    isi jumlah (angka bulat Rupiah, misalnya `25000` atau `25.000`), catatan
    (boleh kosong), dan tanggal. Tanggal tidak boleh di masa depan.
@@ -300,7 +302,7 @@ src/
 │   ├── konstanta.test.ts     Tes unit aturan catatan & nama (`npm test`)
 │   ├── waktu.ts              "Hari ini" menurut Jakarta (WIB), bukan jam server
 │   ├── email-simulasi.ts     6 email karangan (example.com), tanggal relatif WIB, tebakan kantong, tanda "sudah ditarik" (+ tes)
-│   ├── tampilan.ts           Pembantu tampilan murni: ikon dari nama kantong, periode terparah, urutan, sisa hari (+ tes)
+│   ├── tampilan.ts           Pembantu tampilan murni: daftar ikon dan pilihIkon (pilihan pengguna atau dari nama), periode terparah, urutan, sisa hari (+ tes)
 │   ├── anggaran.ts           Status limit (aman / mendekati ≥90% / melebihi ≥100%) & periode kantong
 │   ├── aksi.ts               Tipe hasil formulir + penerjemah galat database ke bahasa Indonesia
 │   └── rumah-tangga.ts       Cek login + memuat daftar rumah tangga pengguna
@@ -338,7 +340,7 @@ src/
     ├── CincinPersen.tsx      Cincin persen (SVG) dipakai di hero, baris cincin, dan kartu pantau
     ├── RincianKantong.tsx    Isi lembar bawah: status + bilah harian/mingguan/bulanan
     ├── KartuPantau.tsx       Kartu kantong di halaman Kantong (struktur tetap, sama tinggi)
-    ├── IkonKantong.tsx       Ikon SVG sebaris dipilih dari kata kunci nama kantong
+    ├── IkonKantong.tsx       Ikon SVG sebaris: pilihan pengguna (kolom `ikon`) atau, bila kosong, dari kata kunci nama kantong
     ├── AuthForm.tsx          Formulir Masuk dan Daftar
     ├── FormAksi.tsx          Formulir serbaguna (teks, pilihan, tanggal; pesan galat/sukses, "Memproses...")
     ├── BarisTransaksi.tsx    Satu transaksi berikon + form ubah + konfirmasi hapus
@@ -348,7 +350,7 @@ src/
 supabase/
 ├── README.md                 Urutan menjalankan SQL + penjelasan + cara memeriksa
 ├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 9, lalu 11; nomor 10 sengaja dikosongkan)
-└── tests/uji_privasi.sql     Uji otomatis: 381 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB, laporan, kolom pribadi
+└── tests/uji_privasi.sql     Uji otomatis: 392 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB, laporan, kolom pribadi
 
 docs/
 ├── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + tiga akun)
@@ -548,8 +550,6 @@ dan hasilnya tetap lewat pemeriksaan yang sama dengan pencatatan manual.
 
 - **Rencana keuangan**: menu "Rencana" saat ini hanya halaman penanda
   ("Segera hadir"). Isi fiturnya belum dirancang.
-- **Pemilih ikon kantong**: sekarang ikon dipilih otomatis dari kata kunci
-  pada nama kantong; pilihan manual oleh pengguna belum ada.
 - **Supabase terpisah untuk data asli**: project demo ini hanya untuk data
   karangan. Penggunaan sungguhan direncanakan di project Supabase lain
   (lengkap dengan pengaturan, uji privasi, dan pencadangan sendiri).

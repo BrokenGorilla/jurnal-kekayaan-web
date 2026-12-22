@@ -26,8 +26,8 @@ Syarat: migrasi 1 sampai 9 dan 11 sudah dijalankan (lihat `supabase/README.md`).
 3. Hasilnya muncul sebagai **pesan error** (ini disengaja, supaya semua data
    uji dibatalkan dan database Anda tetap bersih). Baca baris pertamanya:
 
-   - `SEMUA 381 UJI LULUS` → **lulus**.
-   - `ADA n DARI 381 UJI GAGAL` → ada yang bermasalah. Cari baris yang
+   - `SEMUA 392 UJI LULUS` → **lulus**.
+   - `ADA n DARI 392 UJI GAGAL` → ada yang bermasalah. Cari baris yang
      diawali `[GAGAL]`; kirimkan kepada saya.
 
 Skrip ini membuat 10 pengguna palsu (baris sementara di `auth.users`) lalu
@@ -262,7 +262,7 @@ membuka satu tempat lagi.
 
 | Pemeriksaan | Lulus bila |
 | --- | --- |
-| A. Uji otomatis | `SEMUA 381 UJI LULUS` |
+| A. Uji otomatis | `SEMUA 392 UJI LULUS` |
 | B1 langkah 7-10 | Tidak pernah terlihat data rumah tangga lain |
 | B2 langkah 3-5 | Tidak ada tombol "Buat / gabung rumah tangga lain"; `/mulai` hanya menjelaskan |
 | B2 langkah 8 | "Kode ini sudah dipakai" |

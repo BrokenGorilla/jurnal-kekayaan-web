@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { kolomKantongBerubah, susunPerubahanKantong } from "@/lib/kantong";
 
-const ASAL = { nama: "Makan", limit_bulanan: 1350000, variabel: true };
+const ASAL = { nama: "Makan", ikon: null, limit_bulanan: 1350000, variabel: true };
 
 describe("susunPerubahanKantong (hanya kolom yang dikirim)", () => {
   it("hanya nama", () => {
@@ -21,6 +21,19 @@ describe("susunPerubahanKantong (hanya kolom yang dikirim)", () => {
     expect(susunPerubahanKantong({ variabel: "tidak" })).toEqual({
       perubahan: { variabel: false },
     });
+  });
+  it("ikon: kunci yang dikenal, atau kosong = otomatis (null)", () => {
+    expect(susunPerubahanKantong({ ikon: "mobil" })).toEqual({
+      perubahan: { ikon: "mobil" },
+    });
+    expect(susunPerubahanKantong({ ikon: "" })).toEqual({
+      perubahan: { ikon: null },
+    });
+  });
+  it("ikon yang tidak dikenal ditolak", () => {
+    expect("galat" in susunPerubahanKantong({ ikon: "roket" })).toBe(true);
+    expect("galat" in susunPerubahanKantong({ ikon: "MOBIL" })).toBe(true);
+    expect("galat" in susunPerubahanKantong({ ikon: "mobil; drop" })).toBe(true);
   });
   it("tidak ada kolom: ditolak", () => {
     expect(susunPerubahanKantong({})).toEqual({ galat: "Tidak ada yang diubah." });
@@ -45,9 +58,18 @@ describe("susunPerubahanKantong (hanya kolom yang dikirim)", () => {
 });
 
 describe("kolomKantongBerubah", () => {
-  const sama = { nama: "Makan", limit_bulanan: "1350000", variabel: true };
+  const sama = { nama: "Makan", limit_bulanan: "1350000", variabel: true, ikon: "" };
   it("tidak ada yang berubah -> kosong", () => {
     expect(kolomKantongBerubah(ASAL, sama)).toEqual({});
+  });
+  it("ikon dipilih: hanya ikon yang dikirim; kembali ke otomatis = teks kosong", () => {
+    expect(kolomKantongBerubah(ASAL, { ...sama, ikon: "mobil" })).toEqual({ ikon: "mobil" });
+    expect(
+      kolomKantongBerubah({ ...ASAL, ikon: "mobil" }, { ...sama, ikon: "" }),
+    ).toEqual({ ikon: "" });
+    expect(
+      kolomKantongBerubah({ ...ASAL, ikon: "mobil" }, { ...sama, ikon: "mobil" }),
+    ).toEqual({});
   });
   it("hanya nama berubah", () => {
     expect(kolomKantongBerubah(ASAL, { ...sama, nama: "Makan siang" })).toEqual({
