@@ -74,6 +74,47 @@ export function terjemahkanGalatDb(error: {
       return "Rentang tanggal laporan tidak valid. Muat ulang halaman.";
     case "sudah_ada_kantong":
       return "Rumah tangga ini sudah punya kantong. Contoh hanya bisa dipakai saat belum ada kantong.";
+    // Impor dan kotak masuk (migrasi 14).
+    case "tidak_ditemukan":
+      return "Transaksi ini sudah tidak ada di kotak masuk. Mungkin sudah dikategorikan atau dibuang anggota lain; muat ulang halaman.";
+    case "kantong_tidak_ditemukan":
+      return "Kantong tidak ditemukan di rumah tangga Anda. Mungkin sudah dihapus; muat ulang halaman.";
+    case "baris_tidak_valid":
+      return "Ada baris impor yang tidak valid (jumlah, tanggal, atau catatan di luar aturan).";
+    case "terlalu_banyak_baris":
+      return "Terlalu banyak baris sekaligus (maksimal 200 per impor).";
+    case "batas_sumber":
+      return "Jumlah sumber email sudah mencapai batas maksimal (20).";
+    case "batas_aturan":
+      return "Jumlah aturan kata kunci sudah mencapai batas maksimal (100).";
+    case "batas_kotak_masuk":
+      return "Kotak masuk sudah penuh (maksimal 300). Kategorikan atau buang sebagian dulu.";
+  }
+  // Aturan data kotak masuk, sumber email, dan aturan kata kunci (migrasi 14).
+  if (error.message?.includes("sumber_email_alamat_unik")) {
+    return "Alamat pengirim itu sudah terdaftar sebagai sumber.";
+  }
+  if (error.message?.includes("aturan_kata_kunci_unik")) {
+    return "Kata kunci itu sudah punya aturan.";
+  }
+  if (
+    error.message?.includes("sumber_email_nama_aman") ||
+    error.message?.includes("sumber_email_alamat_valid") ||
+    error.message?.includes("aturan_kata_kunci_valid")
+  ) {
+    return "Isian tidak valid. Periksa panjang dan karakter yang dipakai.";
+  }
+  if (error.message?.includes("transaksi_masuk_tanggal_wajar")) {
+    return "Tanggal tidak boleh di masa depan (menurut waktu Jakarta) dan tidak boleh sebelum tahun 2000.";
+  }
+  if (error.message?.includes("transaksi_masuk_jumlah_wajar")) {
+    return "Jumlah harus lebih dari Rp0 dan paling besar Rp1.000.000.000.";
+  }
+  if (error.message?.includes("transaksi_masuk_catatan_aman")) {
+    return "Catatan maksimal 100 karakter, tanpa baris baru atau karakter tak terlihat.";
+  }
+  if (error.message?.includes("aturan_kantong_sama_rumah_tangga")) {
+    return "Kantong tidak ditemukan di rumah tangga Anda. Mungkin sudah dihapus; muat ulang halaman.";
   }
   // Aturan data transaksi (migrasi 7). Pesan database menyebut nama aturannya.
   if (error.message?.includes("transaksi_tanggal_wajar")) {

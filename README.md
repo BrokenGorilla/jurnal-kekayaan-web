@@ -90,9 +90,18 @@ setiap halaman, dan itu sungguh-sungguh:
   saran. Menyimpannya memakai jalur yang sama dengan formulir catat biasa
   (aksi `tambahTransaksi`), sehingga aturan dan penjagaan database yang sama
   berlaku. Kodenya: `src/lib/email-simulasi.ts` (+ tes) dan `src/app/email/`.
+- **Kotak masuk** (`/kotak-masuk`) menampung transaksi hasil impor yang belum
+  punya kantong; semua anggota rumah tangga bisa melihat dan mengelolanya.
+  Isinya bisa dikategorikan (satu per satu, atau massal lewat aturan kata
+  kunci), dikoreksi, atau dibuang. `/kotak-masuk/atur` mengelola aturan kata
+  kunci (maks 100) dan sumber email (maks 20). Lonceng di header Beranda
+  menampilkan jumlah yang menunggu. Sekarang baris hanya bisa masuk lewat
+  tombol "Isi contoh kotak masuk" (4 transaksi karangan); impor dari Google
+  menyusul. Kodenya: `src/lib/impor.ts` (+ tes), `src/app/kotak-masuk/`; DB:
+  migrasi 14.
 - Uji otomatis database memakai akun palsu berdomain `uji.invalid`.
 - Fitur belum ada di mana pun di aplikasi yang tidak tercantum di atas:
-  misalnya tarik email sungguhan, notifikasi, dan Rencana keuangan.
+  misalnya tarik email sungguhan (impor Google), notifikasi, dan Rencana keuangan.
 
 ## Diagram solusi
 

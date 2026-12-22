@@ -10,6 +10,7 @@ import DaftarTransaksi, {
 } from "@/components/DaftarTransaksi";
 import FormAksi from "@/components/FormAksi";
 import Hero from "@/components/Hero";
+import LencanaKotakMasuk from "@/components/LencanaKotakMasuk";
 import PesanGalat from "@/components/PesanGalat";
 import {
   kelasJudulBagian,
@@ -92,6 +93,7 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
     transaksiHasil,
     jumlahTransaksiHasil,
     pencatatHasil,
+    kotakMasukHasil,
   ] = await Promise.all([
     supabase
       .from("kantong")
@@ -118,6 +120,11 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
       .eq("rumah_tangga_id", aktif.id),
     // Nama pencatat: bagian email sebelum "@", hanya anggota rumah tangga ini.
     supabase.rpc("daftar_pencatat", { p_rumah_tangga_id: aktif.id }),
+    // Jumlah transaksi impor yang menunggu dikategorikan (lencana lonceng).
+    supabase
+      .from("transaksi_masuk")
+      .select("id", { count: "exact", head: true })
+      .eq("rumah_tangga_id", aktif.id),
   ]);
 
   const kantong = (kantongHasil.data ?? []) as Kantong[];
@@ -191,11 +198,17 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
           </p>
           <h1 className="text-2xl font-extrabold">Beranda</h1>
         </div>
-        <AnggotaHeader
-          nama={namaAnggota}
-          total={Math.max(jumlahAnggota, namaAnggota.length)}
-          href={`/undang?rt=${aktif.id}`}
-        />
+        <div className="flex shrink-0 items-center gap-2">
+          <LencanaKotakMasuk
+            jumlah={kotakMasukHasil.error ? 0 : (kotakMasukHasil.count ?? 0)}
+            href={`/kotak-masuk?rt=${aktif.id}`}
+          />
+          <AnggotaHeader
+            nama={namaAnggota}
+            total={Math.max(jumlahAnggota, namaAnggota.length)}
+            href={`/undang?rt=${aktif.id}`}
+          />
+        </div>
       </div>
 
       {adaGalatBaca && (
