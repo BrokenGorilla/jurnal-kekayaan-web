@@ -143,7 +143,12 @@ export default function LaporanKlien({
 
   const kantongLembar = useMemo(
     () =>
-      kantong.map((k) => ({ id: k.id, nama: k.nama, limit_bulanan: k.limit_bulanan })),
+      kantong.map((k) => ({
+        id: k.id,
+        nama: k.nama,
+        ikon: k.ikon,
+        limit_bulanan: k.limit_bulanan,
+      })),
     [kantong],
   );
   const pemakaianLokal = useMemo(() => ({ baris, dataMulai }), [baris, dataMulai]);
@@ -644,7 +649,7 @@ export default function LaporanKlien({
                           aria-hidden="true"
                           className="grid h-8 w-8 shrink-0 place-items-center rounded-[11px] bg-mint text-teal-gelap"
                         >
-                          <IkonKantong nama={k.nama} ukuran={18} />
+                          <IkonKantong nama={k.nama} ikon={k.ikon} ukuran={18} />
                         </span>
                         {/* Nama minimal 8rem: kalau angkanya terlalu panjang,
                             angka turun ke baris berikutnya (rata kanan)

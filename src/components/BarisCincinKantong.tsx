@@ -41,7 +41,7 @@ export default function BarisCincinKantong({
                 tebal={5}
               >
                 <span className="grid h-10 w-10 place-items-center rounded-full bg-white text-teal-gelap shadow-sm shadow-teal-gelap/10">
-                  <IkonKantong nama={k.nama} ukuran={22} />
+                  <IkonKantong nama={k.nama} ikon={k.ikon} ukuran={22} />
                 </span>
               </CincinPersen>
               <span className="line-clamp-2 min-h-[2.1rem] text-[11px] font-semibold leading-tight text-tinta">

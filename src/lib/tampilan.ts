@@ -17,6 +17,8 @@ import {
 export type DataKantong = {
   id: string;
   nama: string;
+  // Pilihan ikon pengguna; null = otomatis dari nama (lihat pilihIkon).
+  ikon: string | null;
   variabel: boolean;
   // Hasil susunPeriode(): 3 baris untuk kantong variabel, 1 baris (bulanan)
   // untuk yang lain.
@@ -26,6 +28,7 @@ export type DataKantong = {
 type BarisKantong = {
   id: string;
   nama: string;
+  ikon: string | null;
   limit_bulanan: number;
   limit_harian: number | null;
   limit_mingguan: number | null;
@@ -51,6 +54,7 @@ export function susunDataKantong(
     return {
       id: k.id,
       nama: k.nama,
+      ikon: k.ikon,
       variabel: k.variabel,
       periode: susunPeriode({
         variabel: k.variabel,
@@ -161,6 +165,32 @@ export function kunciIkon(nama: string): KunciIkon {
     if (kataKunci.some((kata) => kecil.includes(kata))) return kunci;
   }
   return "dompet";
+}
+
+// Daftar ikon yang bisa dipilih pengguna, dengan label untuk layar. Urutan =
+// urutan tampil di pemilih. Kuncinya HARUS sama dengan constraint
+// kantong_ikon_valid di migrasi 13.
+export const DAFTAR_IKON: { kunci: KunciIkon; label: string }[] = [
+  { kunci: "rumah", label: "Rumah" },
+  { kunci: "dapur", label: "Dapur" },
+  { kunci: "makan", label: "Makan" },
+  { kunci: "mobil", label: "Kendaraan" },
+  { kunci: "listrik", label: "Listrik" },
+  { kunci: "sehat", label: "Kesehatan" },
+  { kunci: "hati", label: "Sosial" },
+  { kunci: "tameng", label: "Tabungan" },
+  { kunci: "payung", label: "Cadangan" },
+  { kunci: "dompet", label: "Dompet" },
+];
+
+export function adalahKunciIkon(nilai: unknown): nilai is KunciIkon {
+  return DAFTAR_IKON.some((i) => i.kunci === nilai);
+}
+
+// Ikon yang dipakai untuk sebuah kantong: pilihan pengguna bila sah, kalau
+// tidak (kosong atau nilai tak dikenal) otomatis dari nama.
+export function pilihIkon(nama: string, ikon?: string | null): KunciIkon {
+  return adalahKunciIkon(ikon) ? ikon : kunciIkon(nama);
 }
 
 // Satu huruf awal (huruf besar) untuk lingkaran anggota. "?" bila kosong.

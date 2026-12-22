@@ -157,7 +157,7 @@ export async function ubahKantongSebagian(
   if (!adalahUuid(rt) || !adalahUuid(id)) return { galat: PESAN_RT };
 
   const isian: Partial<Record<KolomKantong, string>> = {};
-  for (const kolom of ["nama", "limit_bulanan", "variabel"] as const) {
+  for (const kolom of ["nama", "limit_bulanan", "variabel", "ikon"] as const) {
     if (formData.has(kolom)) isian[kolom] = ambilTeks(formData, kolom);
   }
   const hasil = susunPerubahanKantong(isian);

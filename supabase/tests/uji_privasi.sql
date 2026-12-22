@@ -1,5 +1,5 @@
 -- =====================================================================
--- UJI PRIVASI OTOMATIS (jalankan SETELAH migrasi 1 sampai 9, 11, dan 12)
+-- UJI PRIVASI OTOMATIS (jalankan SETELAH migrasi 1 sampai 9, 11, 12, dan 13)
 -- (Migrasi 10 tidak dibutuhkan uji ini; bila ada, jalankan juga.)
 -- =====================================================================
 -- Cara memakai: SQL Editor -> New query -> tempel SELURUH isi file ini
@@ -1626,6 +1626,52 @@ begin
   v_lap := v_lap || pg_temp.baris(v_n::text = v_x, 'Akun pencatat dihapus: transaksi rumah tangga TIDAK ikut terhapus', v_n::text || ' (seharusnya ' || v_x || ')');
   select count(*) into v_n from public.transaksi where rumah_tangga_id = v_rt_a and dicatat_oleh is null;
   v_lap := v_lap || pg_temp.baris(v_n >= v_total_a, 'Transaksi akun yang dihapus kini tanpa pencatat (dicatat_oleh kosong)', v_n::text);
+
+  -- =================================================================
+  v_lap := v_lap || E'\n== 12. Ikon kantong (migrasi 13) ==\n';
+  -- =================================================================
+  -- Memakai rumah tangga P (kantong contoh, tanpa ikon) dan B (orang luar).
+  select count(*) into v_n from public.kantong where rumah_tangga_id = v_rt_p and ikon is not null;
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Kantong yang dibuat tanpa menyebut ikon: ikon kosong (otomatis dari nama)', v_n::text);
+
+  r := pg_temp.coba(v_p, 'authenticated', format($q$
+    with x as (update public.kantong set ikon = 'mobil' where id = %L returning 1) select count(*)::text from x$q$, v_kp1));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Anggota (P) memilih ikon untuk kantong rumah tangganya', r);
+  select coalesce(ikon, 'null') into v_judul from public.kantong where id = v_kp1;
+  v_lap := v_lap || pg_temp.baris(v_judul = 'mobil', 'Pilihan ikon tersimpan di database', v_judul);
+
+  r := pg_temp.coba(v_p, 'authenticated', format($q$
+    with x as (update public.kantong set ikon = 'roket' where id = %L returning 1) select count(*)::text from x$q$, v_kp1));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Ikon di luar daftar ditolak database (check_violation)', r);
+
+  r := pg_temp.coba(v_b, 'authenticated', format($q$
+    with x as (update public.kantong set ikon = 'hati' where id = %L returning 1) select count(*)::text from x$q$, v_kp1));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Orang luar (B) tidak bisa mengubah ikon kantong rumah tangga P (0 baris)', r);
+  select coalesce(ikon, 'null') into v_judul from public.kantong where id = v_kp1;
+  v_lap := v_lap || pg_temp.baris(v_judul = 'mobil', 'Ikon tetap "mobil" setelah percobaan orang luar dan nilai ngawur', v_judul);
+
+  r := pg_temp.coba(null, 'anon', format($q$
+    with x as (update public.kantong set ikon = 'hati' where id = %L returning 1) select count(*)::text from x$q$, v_kp1));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon ditolak mengubah ikon kantong', r);
+
+  r := pg_temp.coba(v_p, 'authenticated', format($q$
+    with x as (update public.kantong set ikon = null where id = %L returning 1) select count(*)::text from x$q$, v_kp1));
+  select (ikon is null)::text into v_judul from public.kantong where id = v_kp1;
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1' and v_judul = 'true', 'Mengosongkan ikon (NULL) mengembalikan ke otomatis dari nama', r || ' / ' || v_judul);
+
+  r := pg_temp.coba(v_p, 'authenticated', format($q$
+    with x as (insert into public.kantong (rumah_tangga_id, nama, limit_bulanan, ikon) values (%L, 'Uji ikon', 1000, 'hati') returning 1) select count(*)::text from x$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Kantong baru boleh dibuat langsung dengan ikon pilihan', r);
+
+  v_lap := v_lap || pg_temp.baris(
+    has_column_privilege('authenticated', 'public.kantong', 'ikon', 'insert')
+    and has_column_privilege('authenticated', 'public.kantong', 'ikon', 'update')
+    and not has_column_privilege('anon', 'public.kantong', 'ikon', 'select')
+    and not has_column_privilege('anon', 'public.kantong', 'ikon', 'insert')
+    and not has_column_privilege('anon', 'public.kantong', 'ikon', 'update'),
+    'Izin kolom ikon: pengguna login boleh isi/ubah, anon tidak punya izin apa pun', 'izin kolom salah');
+  select count(*) into v_n from pg_constraint where conrelid = 'public.kantong'::regclass and conname = 'kantong_ikon_valid';
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Constraint kantong_ikon_valid ada', v_n::text);
 
   -- ---------- Rangkuman ----------
   v_gagal := (length(v_lap) - length(replace(v_lap, '[GAGAL]', ''))) / 7;

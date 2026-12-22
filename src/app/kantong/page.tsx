@@ -20,6 +20,7 @@ export const metadata: Metadata = { title: "Kantong | Jurnal Kekayaan" };
 type Kantong = {
   id: string;
   nama: string;
+  ikon: string | null;
   limit_bulanan: number;
   limit_harian: number | null;
   limit_mingguan: number | null;
@@ -75,7 +76,7 @@ export default async function HalamanKantong({
   const [kantongHasil, ringkasanHasil] = await Promise.all([
     supabase
       .from("kantong")
-      .select("id, nama, limit_bulanan, limit_harian, limit_mingguan, variabel")
+      .select("id, nama, ikon, limit_bulanan, limit_harian, limit_mingguan, variabel")
       .eq("rumah_tangga_id", aktif.id)
       .order("urutan", { ascending: true })
       .order("dibuat_pada", { ascending: true }),

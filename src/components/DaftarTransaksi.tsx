@@ -47,6 +47,7 @@ export type DataTransaksiLembar = {
 export type KantongLembar = {
   id: string;
   nama: string;
+  ikon: string | null;
   limit_bulanan: number;
 };
 
@@ -344,7 +345,7 @@ export default function DaftarTransaksi({
                         : "grid h-10 w-10 shrink-0 place-items-center rounded-ikon bg-mint text-teal-gelap"
                     }
                   >
-                    <IkonKantong nama={nama} ukuran={gelap ? 18 : 24} />
+                    <IkonKantong nama={nama} ikon={k?.ikon} ukuran={gelap ? 18 : 24} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span
@@ -461,7 +462,10 @@ export default function DaftarTransaksi({
                   aria-hidden="true"
                   className="grid h-10 w-10 shrink-0 place-items-center rounded-ikon bg-mint text-teal-gelap"
                 >
-                  <IkonKantong nama={kantongTransaksi?.nama ?? ""} />
+                  <IkonKantong
+                    nama={kantongTransaksi?.nama ?? ""}
+                    ikon={kantongTransaksi?.ikon}
+                  />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="break-words font-bold text-tinta">
@@ -500,7 +504,7 @@ export default function DaftarTransaksi({
                         className={`flex min-h-12 w-full items-center gap-2 rounded-tombol px-3 py-2 text-left text-sm font-semibold ${aktif ? "bg-teal-gelap text-white" : "bg-latar text-tinta"}`}
                       >
                         <span aria-hidden="true" className="shrink-0">
-                          <IkonKantong nama={k.nama} ukuran={18} />
+                          <IkonKantong nama={k.nama} ikon={k.ikon} ukuran={18} />
                         </span>
                         <span className="min-w-0 break-words leading-tight">
                           {k.nama}

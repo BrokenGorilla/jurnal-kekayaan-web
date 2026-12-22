@@ -1,9 +1,9 @@
 // Ikon kantong: SVG sebaris (tanpa pustaka ikon), 24x24, garis 2.
-// Ikon dipilih dari kata kunci pada nama kantong (lihat kunciIkon di
-// src/lib/tampilan.ts). Ikon hanya hiasan: nama kantong selalu tertulis di
+// Ikon = pilihan pengguna (kolom `ikon`) bila ada; kalau kosong, dipilih dari
+// kata kunci pada nama kantong (lihat pilihIkon di src/lib/tampilan.ts). Ikon hanya hiasan: nama kantong selalu tertulis di
 // dekatnya, jadi disembunyikan dari pembaca layar (aria-hidden).
 
-import { kunciIkon, type KunciIkon } from "@/lib/tampilan";
+import { pilihIkon, type KunciIkon } from "@/lib/tampilan";
 
 const PATH_IKON: Record<KunciIkon, string> = {
   dapur: "M3 9h18l-2 11H5L3 9z M8 9l4-6 4 6",
@@ -20,10 +20,13 @@ const PATH_IKON: Record<KunciIkon, string> = {
 
 export default function IkonKantong({
   nama,
+  ikon,
   ukuran = 24,
 }: {
-  // Nama kantong (dipakai untuk memilih ikon).
+  // Nama kantong (dipakai memilih ikon bila `ikon` kosong).
   nama: string;
+  // Pilihan pengguna; null/undefined = otomatis dari nama.
+  ikon?: string | null;
   ukuran?: number;
 }) {
   return (
@@ -38,7 +41,7 @@ export default function IkonKantong({
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d={PATH_IKON[kunciIkon(nama)]} />
+      <path d={PATH_IKON[pilihIkon(nama, ikon)]} />
     </svg>
   );
 }

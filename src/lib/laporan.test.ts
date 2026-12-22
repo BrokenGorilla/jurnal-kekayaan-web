@@ -32,6 +32,7 @@ const kantong = (
 ): KantongLaporan => ({
   id,
   nama: id,
+  ikon: null,
   limit_bulanan: 1_000_000,
   limit_harian,
   variabel: limit_harian !== null,

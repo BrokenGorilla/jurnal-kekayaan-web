@@ -46,7 +46,7 @@ export default async function Laporan({ searchParams }: PageProps<"/laporan">) {
     await Promise.all([
       supabase
         .from("kantong")
-        .select("id, nama, limit_bulanan, limit_harian, variabel")
+        .select("id, nama, ikon, limit_bulanan, limit_harian, variabel")
         .eq("rumah_tangga_id", aktif.id)
         .order("urutan", { ascending: true })
         .order("dibuat_pada", { ascending: true }),
