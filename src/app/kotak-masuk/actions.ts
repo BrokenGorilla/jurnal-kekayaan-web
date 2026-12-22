@@ -23,6 +23,8 @@ import {
   periksaAlamatSumber,
   periksaKataKunci,
   periksaNamaSumber,
+  MAKS_BARIS_IMPOR,
+  type BarisImpor,
 } from "@/lib/impor";
 import { wajibLogin } from "@/lib/rumah-tangga";
 import {
@@ -378,4 +380,52 @@ export async function hapusSumber(
 
   segarkan();
   return { sukses: "Sumber dihapus." };
+}
+
+// ---------------------------------------------------------------------
+// Impor dari Google Sheet (dipanggil langsung oleh komponen ImporGoogle)
+// ---------------------------------------------------------------------
+export type HasilImpor =
+  | { galat: string }
+  | { keTransaksi: number; keKotakMasuk: number; dilewati: number };
+
+// Isi tiap baris diperiksa oleh impor_transaksi() di database (satu baris
+// salah = seluruh panggilan ditolak). Di sini hanya bentuk luarnya, dan hanya
+// kolom yang dikenal yang diteruskan.
+export async function imporBaris(rt: string, baris: BarisImpor[]): Promise<HasilImpor> {
+  if (!adalahUuid(rt)) return { galat: PESAN_RT };
+  if (
+    !Array.isArray(baris) ||
+    baris.length < 1 ||
+    baris.length > MAKS_BARIS_IMPOR ||
+    !baris.every((b) => typeof b === "object" && b !== null)
+  ) {
+    return { galat: terjemahkanGalatDb({ message: "baris_tidak_valid" }) };
+  }
+
+  const { supabase } = await wajibLogin();
+  const { data, error } = await supabase.rpc("impor_transaksi", {
+    p_rumah_tangga_id: rt,
+    p_baris: baris.map((b) => ({
+      kunci: b.kunci,
+      tanggal: b.tanggal,
+      jumlah: b.jumlah,
+      catatan: b.catatan,
+      sumber: b.sumber,
+      kantong_id: b.kantong_id,
+    })),
+  });
+  if (error) return { galat: terjemahkanGalatDb(error) };
+
+  const h = (Array.isArray(data) ? data[0] : data) as {
+    ke_transaksi?: number;
+    ke_kotak_masuk?: number;
+    dilewati?: number;
+  } | null;
+  segarkan();
+  return {
+    keTransaksi: h?.ke_transaksi ?? 0,
+    keKotakMasuk: h?.ke_kotak_masuk ?? 0,
+    dilewati: h?.dilewati ?? 0,
+  };
 }

@@ -51,7 +51,7 @@ vi.mock("@/lib/rumah-tangga", () => ({
   }),
 }));
 
-import { kategorikanBaris, terapkanAturan } from "./actions";
+import { imporBaris, kategorikanBaris, terapkanAturan } from "./actions";
 
 function form(isi: Record<string, string>): FormData {
   const f = new FormData();
@@ -181,6 +181,37 @@ describe("terapkanAturan", () => {
     tiruan.masuk = [{ id: MASUK, catatan: "warung" }];
     const hasil = await terapkanAturan({}, form({ rt: RT }));
     expect(hasil.sukses).toContain("Tidak ada");
+    expect(tiruan.rpc).toHaveLength(0);
+  });
+});
+
+describe("imporBaris", () => {
+  const b = {
+    kunci: "gs-abcdefgh",
+    tanggal: "2026-12-20",
+    jumlah: 5000,
+    catatan: null,
+    sumber: null,
+    kantong_id: null,
+  };
+
+  it("meneruskan hanya kolom yang dikenal ke impor_transaksi", async () => {
+    const hasil = await imporBaris(RT, [{ ...b, pribadi: true } as never]);
+    expect("galat" in hasil).toBe(false);
+    expect(tiruan.rpc).toEqual([
+      { nama: "impor_transaksi", args: { p_rumah_tangga_id: RT, p_baris: [b] } },
+    ]);
+  });
+
+  it("menolak rt salah, daftar kosong, lebih dari 200, dan bukan objek", async () => {
+    for (const hasil of [
+      await imporBaris("x", [b]),
+      await imporBaris(RT, []),
+      await imporBaris(RT, Array.from({ length: 201 }, () => b)),
+      await imporBaris(RT, [null as never]),
+    ]) {
+      expect("galat" in hasil).toBe(true);
+    }
     expect(tiruan.rpc).toHaveLength(0);
   });
 });
