@@ -90,7 +90,7 @@ describe("ringkasKartu", () => {
     ]);
     expect(r.persen).toBe(100);
     expect(r.statusBulan).toBe("dekat");
-    expect(r.teksPeringatan).toBe("Mendekati limit");
+    expect(r.teksPeringatan).toBe("Mencapai limit");
   });
   it("bulanan lewat: tulisan polos 'Melebihi limit' dan angka bulanan", () => {
     const r = ringkasKartu([
@@ -116,6 +116,22 @@ describe("ringkasKartu", () => {
       { periode: "bulanan", terpakai: 50, limit: 100, status: "aman" },
     ]);
     expect(r.teksPeringatan).toBe("Melebihi limit mingguan");
+  });
+});
+
+describe("ringkasKartu: mencapai limit", () => {
+  it("harian tepat 100% walau bulanan juga kuning: tulisan menyebut harian", () => {
+    const r = ringkasKartu([
+      { periode: "harian", terpakai: 100, limit: 100, status: "dekat" },
+      { periode: "bulanan", terpakai: 92, limit: 100, status: "dekat" },
+    ]);
+    expect(r.teksPeringatan).toBe("Mencapai limit harian");
+  });
+  it("kuning biasa (95%) tetap 'Mendekati limit'", () => {
+    const r = ringkasKartu([
+      { periode: "bulanan", terpakai: 95, limit: 100, status: "dekat" },
+    ]);
+    expect(r.teksPeringatan).toBe("Mendekati limit");
   });
 });
 

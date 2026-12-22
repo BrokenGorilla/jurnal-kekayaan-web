@@ -87,18 +87,27 @@ export type RingkasanKartu = {
   periode: BarisPeriode;
 };
 
+// Terpakai tepat sama dengan limit (jatah habis, belum melebihi).
+function adalahTepatLimit(p: BarisPeriode): boolean {
+  return p.limit > 0 && p.terpakai === p.limit;
+}
+
 export function ringkasKartu(periode: BarisPeriode[]): RingkasanKartu {
   const bulanan =
     periode.find((p) => p.periode === "bulanan") ?? periode[periode.length - 1];
   const { status, pemicu } = ringkasPeringatan(periode);
-  // Seri status: periode yang lebih panjang (urutan terakhir) yang dipilih.
-  const kunciPemicu = pemicu.length > 0 ? pemicu[pemicu.length - 1] : "bulanan";
-  const dipilih = periode.find((p) => p.periode === kunciPemicu) ?? bulanan;
+  // Seri status: yang tepat mencapai limit didahulukan, lalu periode yang
+  // lebih panjang (urutan terakhir).
+  const calon = periode.filter((p) => pemicu.includes(p.periode));
+  const dipilih =
+    calon.find((p) => adalahTepatLimit(p)) ??
+    calon[calon.length - 1] ??
+    bulanan;
   return {
     persen: persenTerpakai(bulanan.terpakai, bulanan.limit),
     statusBulan: bulanan.status,
     statusPeringatan: status,
-    teksPeringatan: teksStatusPeriode(status, dipilih.periode),
+    teksPeringatan: teksStatusPeriode(status, dipilih.periode, adalahTepatLimit(dipilih)),
     periode: dipilih,
   };
 }
@@ -134,8 +143,13 @@ export const TEKS_STATUS: Record<Status, string> = {
 // Tulisan status dengan nama periode untuk harian dan mingguan: "Melebihi
 // limit harian". Bulanan dan "Aman" tetap polos ("Melebihi limit"), karena
 // bulanan adalah ukuran bawaan cincin.
-export function teksStatusPeriode(status: Status, periode: Periode): string {
-  const dasar = TEKS_STATUS[status];
+// Tepat di limit (tepatLimit) ditulis "Mencapai limit".
+export function teksStatusPeriode(
+  status: Status,
+  periode: Periode,
+  tepatLimit = false,
+): string {
+  const dasar = status === "dekat" && tepatLimit ? "Mencapai limit" : TEKS_STATUS[status];
   if (status === "aman" || periode === "bulanan") return dasar;
   return `${dasar} ${periode}`;
 }
