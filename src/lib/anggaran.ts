@@ -2,10 +2,11 @@
 // (hanya menghitung angka), jadi gampang diperiksa.
 //
 // Aturan peringatan (sesuai permintaan produk):
-//   terpakai >= 90% limit  -> "mendekati limit" (kuning)
-//   terpakai >= 100% limit -> "melebihi limit"  (merah)
-// Perbandingan memakai bilangan bulat (bukan pecahan) agar tidak ada galat
-// pembulatan di batas persis 90% dan 100%.
+//   terpakai >= 90% limit  -> "mendekati limit" (kuning; termasuk tepat 100%)
+//   terpakai >  limit      -> "melebihi limit"  (merah; harus LEBIH dari limit)
+// Terpakai tepat 100% berarti jatah habis, belum melebihi. Perbandingan
+// memakai bilangan bulat (bukan pecahan) agar tidak ada galat pembulatan di
+// batas persis 90% dan 100%.
 
 export type Periode = "harian" | "mingguan" | "bulanan";
 export type Status = "aman" | "dekat" | "lewat";
@@ -19,7 +20,7 @@ export const NAMA_PERIODE: Record<Periode, string> = {
 export function hitungStatus(terpakai: number, limit: number): Status {
   // Limit 0: berapa pun pemakaian di atas 0 langsung melebihi.
   if (limit <= 0) return terpakai > 0 ? "lewat" : "aman";
-  if (terpakai >= limit) return "lewat";
+  if (terpakai > limit) return "lewat";
   if (terpakai * 100 >= limit * 90) return "dekat";
   return "aman";
 }

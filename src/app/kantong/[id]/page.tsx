@@ -264,7 +264,7 @@ export default async function DetailKantong({
         <div className="flex flex-col items-center rounded-hero bg-white p-5 shadow-sm shadow-teal-gelap/5">
           <CincinPersen
             persen={persenBulan}
-            status={peringatan.status}
+            status={statusBulan}
             ukuran={168}
             tebal={16}
           >
@@ -288,8 +288,8 @@ export default async function DetailKantong({
           </p>
           {statusBulan !== peringatan.status && (
             <p className="mt-2 text-center text-xs text-teks-sekunder">
-              Persen dan cincin menghitung bulan ini; status mengikuti periode
-              terparah (lihat “Per periode” di bawah).
+              Persen dan cincin menghitung bulan ini; tulisan status mengikuti
+              periode terparah (lihat “Per periode” di bawah).
             </p>
           )}
         </div>

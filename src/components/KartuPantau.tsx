@@ -2,17 +2,16 @@
 // (ikon + cincin di atas, nama dua baris, lalu sisa, periode, dan status),
 // sehingga semua kartu sama tinggi dan grid tidak berlubang.
 //
-// Angka yang tampil memakai periode TERPARAH kantong itu (harian, mingguan,
-// atau bulanan, mana yang persennya paling tinggi). Warna kartu menurut
-// status, dan status SELALU tertulis ("Aman", "Mendekati limit",
-// "Melebihi limit"), tidak hanya warna.
+// Cincin, persen, dan warna kartu selalu terhadap jatah BULANAN. Peringatan
+// harian/mingguan cukup tampil sebagai tulisan ("Melebihi limit harian") dan
+// angka sisa/lewat periode itu. Status SELALU tertulis, tidak hanya warna.
 
 import Link from "next/link";
 import CincinPersen from "@/components/CincinPersen";
 import IkonKantong from "@/components/IkonKantong";
 import { NAMA_PERIODE, type Status } from "@/lib/anggaran";
 import { formatRupiah } from "@/lib/format";
-import { periodeTerparah, TEKS_STATUS, type DataKantong } from "@/lib/tampilan";
+import { ringkasKartu, type DataKantong } from "@/lib/tampilan";
 
 // Kartu: aman putih, >=90% kuning pucat, >=100% coral pucat.
 const GAYA: Record<Status, { kartu: string; teks: string }> = {
@@ -29,15 +28,15 @@ export default function KartuPantau({
   // Tujuan saat kartu diketuk: halaman detail kantong.
   href: string;
 }) {
-  const t = periodeTerparah(kantong.periode);
-  const selisih = t.limit - t.terpakai;
-  const g = GAYA[t.status];
+  const r = ringkasKartu(kantong.periode);
+  const selisih = r.periode.limit - r.periode.terpakai;
+  const g = GAYA[r.statusBulan];
 
   return (
     <li className="flex">
       <Link
         href={href}
-        aria-label={`${kantong.nama}, ${TEKS_STATUS[t.status]}. Buka detail kantong.`}
+        aria-label={`${kantong.nama}, ${r.teksPeringatan}. Buka detail kantong.`}
         className={`flex w-full flex-col rounded-kartu p-3.5 shadow-sm shadow-teal-gelap/5 ${g.kartu}`}
       >
         <div className="flex items-start justify-between gap-2">
@@ -45,13 +44,13 @@ export default function KartuPantau({
             <IkonKantong nama={kantong.nama} ikon={kantong.ikon} />
           </span>
           <CincinPersen
-            persen={t.persen}
-            status={t.status}
+            persen={r.persen}
+            status={r.statusBulan}
             ukuran={46}
             tebal={5}
           >
             <span className="text-[11px] font-extrabold text-tinta">
-              {t.persen}%
+              {r.persen}%
             </span>
           </CincinPersen>
         </div>
@@ -66,10 +65,10 @@ export default function KartuPantau({
             : `Lewat ${formatRupiah(-selisih)}`}
         </p>
         <p className="text-xs text-teks-sekunder">
-          {NAMA_PERIODE[t.periode].toLowerCase()}
+          {NAMA_PERIODE[r.periode.periode].toLowerCase()}
         </p>
-        <p className={`mt-1.5 text-xs font-bold ${g.teks}`}>
-          {TEKS_STATUS[t.status]}
+        <p className={`mt-1.5 text-xs font-bold ${GAYA[r.statusPeringatan].teks}`}>
+          {r.teksPeringatan}
         </p>
       </Link>
     </li>

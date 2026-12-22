@@ -133,7 +133,7 @@ export default async function Beranda({ searchParams }: PageProps<"/">) {
   );
 
   // Data kantong siap tampil (gabungan kantong + ringkasan), diurutkan dari
-  // persen periode-terparah tertinggi untuk baris cincin.
+  // persen bulanan tertinggi untuk baris cincin.
   const kartu = susunDataKantong(kantong, ringkasan);
   const kartuUrut = urutPersenTertinggi(kartu);
 

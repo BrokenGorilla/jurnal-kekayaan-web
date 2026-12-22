@@ -47,9 +47,11 @@ Panduan ini untuk pengguna biasa; tidak perlu tahu cara membuat program.
    isi jumlah (angka bulat Rupiah, misalnya `25000` atau `25.000`), catatan
    (boleh kosong), dan tanggal. Tanggal tidak boleh di masa depan.
 5. **Pantau.** Beranda menunjukkan sisa bulan ini dan cincin persen tiap
-   kantong. Kuning berarti mendekati limit (90% ke atas), merah berarti
-   sudah mencapai atau melebihi limit. Kantong bertanda "variabel" juga
-   dipantau per hari dan per minggu. Menu **Kantong** memuat kartu tiap
+   kantong. Persen di cincin selalu terhadap jatah **bulanan**. Kuning berarti
+   mendekati limit (90% ke atas, termasuk tepat 100%), merah berarti sudah
+   **lebih dari** limit. Kantong bertanda "variabel" juga dipantau per hari
+   dan per minggu; kalau limit harian atau mingguannya terlewati, itu
+   tampil sebagai tulisan ("Melebihi limit harian"), bukan di persen cincin. Menu **Kantong** memuat kartu tiap
    kantong beserta halaman rinciannya; menu **Laporan** menampilkan belanja
    per minggu dan per bulan.
 6. **Koreksi.** Ketuk sebuah transaksi untuk melihat rincian, memindahkan ke
@@ -303,7 +305,7 @@ src/
 │   ├── waktu.ts              "Hari ini" menurut Jakarta (WIB), bukan jam server
 │   ├── email-simulasi.ts     6 email karangan (example.com), tanggal relatif WIB, tebakan kantong, tanda "sudah ditarik" (+ tes)
 │   ├── tampilan.ts           Pembantu tampilan murni: daftar ikon dan pilihIkon (pilihan pengguna atau dari nama), periode terparah, urutan, sisa hari (+ tes)
-│   ├── anggaran.ts           Status limit (aman / mendekati ≥90% / melebihi ≥100%) & periode kantong
+│   ├── anggaran.ts           Status limit (aman / mendekati ≥90% / melebihi >100%) & periode kantong
 │   ├── aksi.ts               Tipe hasil formulir + penerjemah galat database ke bahasa Indonesia
 │   └── rumah-tangga.ts       Cek login + memuat daftar rumah tangga pengguna
 ├── app/
@@ -475,8 +477,10 @@ File konfigurasi di luar `src/`:
 - **Fungsi dan view aman**: `ringkasan_kantong` bukan `SECURITY DEFINER`
   (berjalan dengan hak pemanggil, jadi RLS tetap berlaku) dan memeriksa
   keanggotaan sendiri. Tidak ada view yang dibuat.
-- **Peringatan limit**: ≥ 90% = kuning "Mendekati limit"; **≥ 100% = merah
-  "Melebihi limit"** (tepat 100% sudah dianggap melebihi, sesuai permintaan).
+- **Peringatan limit**: ≥ 90% = kuning "Mendekati limit"; **> 100% = merah
+  "Melebihi limit"** (tepat 100% = jatah habis, belum dianggap melebihi).
+  Cincin dan persen di kartu selalu memakai jatah bulanan; peringatan harian
+  atau mingguan cukup berupa tulisan ("Melebihi limit harian").
   Kantong variabel (Makan, Transportasi, Hiburan, atau yang dicentang
   "variabel") menampilkan harian, mingguan, bulanan dan lencananya menyebut
   periode pemicu; kantong biasa hanya bulanan.
