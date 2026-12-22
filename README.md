@@ -367,8 +367,11 @@ File konfigurasi di luar `src/`:
 
 - **Login lewat server (Server Action)**: kata sandi dikirim ke Supabase lewat
   server aplikasi; tidak ada kunci rahasia di kode.
-- **Cookie sesi** dikelola paket resmi `@supabase/ssr`. Sesi diperiksa dengan
-  `getUser()` (bertanya langsung ke Supabase), bukan sekadar membaca cookie.
+- **Cookie sesi** dikelola paket resmi `@supabase/ssr`. Sesi tidak
+  pernah dipercaya hanya dari cookie. `proxy.ts` dan semua Server Action memakai
+  `getUser()` (bertanya langsung ke Supabase, tahu kalau sesi dicabut). Halaman
+  memakai `getClaims()` (memeriksa tanda tangan token), yang tidak perlu bertanya
+  lagi ke Supabase kalau project memakai kunci JWT asimetris (ECC/RSA).
 - **Dua lapis penjagaan**: `proxy.ts` (cepat, untuk alur pengguna) *dan*
   pemeriksaan ulang di halaman itu sendiri.
 - **Fitur `cacheComponents` dimatikan**: template bawaan Next.js

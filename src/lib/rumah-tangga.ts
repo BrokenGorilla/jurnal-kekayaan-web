@@ -11,7 +11,9 @@ export type RumahTangga = {
   peran: Peran;
 };
 
-// Pemeriksaan login untuk halaman dan Server Action. Belum login -> /masuk.
+// Pemeriksaan login untuk SERVER ACTION. Belum login -> /masuk.
+// getUser() bertanya langsung ke Supabase, jadi sesi yang sudah dicabut
+// (mis. pengguna keluar dari perangkat lain) langsung ditolak.
 // Dipakai di SETIAP aksi, karena Server Action bisa dipanggil langsung
 // (bukan hanya lewat tombol), jadi tidak boleh percaya halaman sebelumnya.
 export async function wajibLogin(): Promise<{
@@ -26,9 +28,31 @@ export async function wajibLogin(): Promise<{
   return { supabase, user };
 }
 
+// Pemeriksaan login untuk HALAMAN (hanya membaca). Belum login -> /masuk.
+// getClaims() memeriksa tanda tangan dan masa berlaku token. Kalau project
+// memakai kunci asimetris (ECC/RSA), itu dilakukan di server ini tanpa bertanya
+// ke Supabase; kalau masih kunci lama (HS256), otomatis bertanya ke Supabase.
+//
+// getClaims() TIDAK tahu kalau sesi sudah dicabut. Itu aman di sini karena
+// src/proxy.ts sudah memanggil getUser() untuk permintaan halaman yang sama.
+// Jadi: jangan pakai fungsi ini di Server Action, dan jangan mengganti
+// getUser() di proxy tanpa memikirkan ulang fungsi ini.
+async function wajibLoginHalaman(): Promise<{
+  supabase: SupabaseClient;
+  user: { id: string };
+}> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  // "sub" (subject) = id pengguna di dalam token.
+  const id = data?.claims.sub;
+  if (!id) redirect("/masuk");
+  return { supabase, user: { id } };
+}
+
 export type Konteks = {
   supabase: SupabaseClient;
-  user: User;
+  // Hanya id: halaman tidak butuh data akun yang lain.
+  user: { id: string };
   // Rumah tangga tempat pengguna menjadi anggota. Sejak migrasi 6 (satu
   // pengguna = satu rumah tangga) isinya paling banyak SATU. Tetap berupa
   // daftar agar kode lama tidak perlu dirombak; kalau suatu saat aturannya
@@ -43,11 +67,11 @@ export type Konteks = {
   galat?: string;
 };
 
-// Memuat siapa yang login + rumah tangganya. `rt` = nilai ?rt= dari alamat.
+// Dipakai HALAMAN: memuat siapa yang login + rumah tangganya. `rt` = nilai ?rt= dari alamat.
 // Data rumah tangga lain TIDAK mungkin ikut: database (RLS) tidak
 // mengembalikannya, jadi di sini pun tidak perlu disaring ulang.
 export async function muatKonteks(rt: unknown): Promise<Konteks> {
-  const { supabase, user } = await wajibLogin();
+  const { supabase, user } = await wajibLoginHalaman();
 
   // SATU query: baris keanggotaan saya, sekaligus nama rumah tangganya.
   // Tulisan rumah_tangga(id, nama) meminta Supabase mengikuti kunci asing

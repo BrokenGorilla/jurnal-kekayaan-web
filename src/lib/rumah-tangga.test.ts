@@ -20,7 +20,11 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: tiru.user } }) },
+    auth: {
+      getClaims: async () => ({
+        data: tiru.user ? { claims: { sub: tiru.user.id } } : null,
+      }),
+    },
     from: (tabel: string) => ({
       select: (kolom: string) => ({
         eq: (nama: string, nilai: unknown) => ({
