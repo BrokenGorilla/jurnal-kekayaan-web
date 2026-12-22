@@ -128,6 +128,7 @@ function adalahHalamanAplikasi(alamat: string): boolean {
     alamat.startsWith("/laporan") ||
     alamat.startsWith("/rencana") ||
     alamat.startsWith("/email") ||
+    alamat.startsWith("/kotak-masuk") ||
     alamat.startsWith("/undang")
   );
 }
