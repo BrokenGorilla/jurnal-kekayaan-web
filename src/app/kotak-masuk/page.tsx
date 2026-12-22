@@ -9,6 +9,7 @@ import {
   terapkanAturan,
 } from "@/app/kotak-masuk/actions";
 import FormAksi, { type FieldForm } from "@/components/FormAksi";
+import ImporGoogle from "@/components/ImporGoogle";
 import PesanGalat from "@/components/PesanGalat";
 import { kelasKartu, kelasTautanTombolDiLatar } from "@/components/gaya";
 import { formatRupiah, formatTanggalHari } from "@/lib/format";
@@ -105,13 +106,16 @@ export default async function KotakMasuk({
         </PesanGalat>
       )}
 
+      {!adaGalat && kantong.length > 0 && (
+        <ImporGoogle rt={aktif.id} hariIni={hariIni} kantong={kantong} />
+      )}
+
       {!adaGalat && masuk.length === 0 && (
         <div className={kelasKartu + " space-y-3"}>
           <p className="font-semibold">Kotak masuk kosong.</p>
           <p className="text-sm text-teks-sekunder">
-            Transaksi dari email akan muncul di sini setelah fitur impor Google
-            tersambung. Untuk mencobanya sekarang, isi 4 transaksi contoh
-            (karangan, bukan data asli).
+            Transaksi hasil impor yang belum punya kantong muncul di sini. Untuk
+            mencoba tanpa data asli, isi 4 transaksi contoh (karangan).
           </p>
           <FormAksi
             action={isiContohKotakMasuk}

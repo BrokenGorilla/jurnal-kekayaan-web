@@ -95,13 +95,17 @@ setiap halaman, dan itu sungguh-sungguh:
   Isinya bisa dikategorikan (satu per satu, atau massal lewat aturan kata
   kunci), dikoreksi, atau dibuang. `/kotak-masuk/atur` mengelola aturan kata
   kunci (maks 100) dan sumber email (maks 20). Lonceng di header Beranda
-  menampilkan jumlah yang menunggu. Sekarang baris hanya bisa masuk lewat
-  tombol "Isi contoh kotak masuk" (4 transaksi karangan); impor dari Google
-  menyusul. Kodenya: `src/lib/impor.ts` (+ tes), `src/app/kotak-masuk/`; DB:
+  menampilkan jumlah yang menunggu. Baris masuk lewat tombol "Isi contoh kotak
+  masuk" (4 transaksi karangan) atau impor Google Sheet.
+- **Impor Google Sheet** (opsional, mati bila variabel `NEXT_PUBLIC_GOOGLE_*`
+  kosong): pengguna login Google, memilih file, meninjau, lalu mengimpor tab
+  `Transaksi`. Izinnya hanya `drive.file`; Sheet dibaca di browser dan token
+  tidak disimpan. Kodenya: `src/lib/google.ts`, `src/lib/sheet.ts`,
+  `src/components/ImporGoogle.tsx`. Kotak masuk: `src/lib/impor.ts` (+ tes), `src/app/kotak-masuk/`; DB:
   migrasi 14.
 - Uji otomatis database memakai akun palsu berdomain `uji.invalid`.
 - Fitur belum ada di mana pun di aplikasi yang tidak tercantum di atas:
-  misalnya tarik email sungguhan (impor Google), notifikasi, dan Rencana keuangan.
+  misalnya tarik email langsung dari aplikasi, notifikasi, dan Rencana keuangan.
 
 ## Diagram solusi
 
