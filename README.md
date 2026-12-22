@@ -348,7 +348,7 @@ src/
 supabase/
 ├── README.md                 Urutan menjalankan SQL + penjelasan + cara memeriksa
 ├── migrations/               SQL yang Anda tempel manual ke SQL Editor (urut 1 sampai 9, lalu 11; nomor 10 sengaja dikosongkan)
-└── tests/uji_privasi.sql     Uji otomatis: 377 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB, laporan, kolom pribadi
+└── tests/uji_privasi.sql     Uji otomatis: 381 pemeriksaan privasi, kode, satu-rumah-tangga, transaksi, periode WIB, laporan, kolom pribadi
 
 docs/
 ├── UJI_PRIVASI.md            Langkah uji privasi tertulis (otomatis + tiga akun)
@@ -457,7 +457,10 @@ File konfigurasi di luar `src/`:
   aplikasi tidak memakainya, jadi **semua transaksi bersama dan terlihat semua
   anggota rumah tangga**. Rancangan lama di komentar migrasi 7 ("cukup ganti
   policy") ternyata tidak cukup, dan sudah digantikan oleh migrasi 11. Rincian
-  dan catatan kehati-hatian ada di `supabase/README.md`.
+  dan catatan kehati-hatian ada di `supabase/README.md`. Migrasi 12 menutup
+  celah pemanggilan API langsung: sebuah saklar di database (selalu `false`)
+  membuat penjaga kolom menolak `pribadi = true`, sampai fitur ini benar-benar
+  dibangun.
 - **Zona waktu WIB**: server (Vercel) dan database berjalan dengan UTC, dan
   00.00 WIB = 17.00 UTC hari sebelumnya, sehingga jam server membuat transaksi
   tengah malam masuk hari yang salah. Karena itu "hari ini", awal minggu
@@ -545,11 +548,6 @@ dan hasilnya tetap lewat pemeriksaan yang sama dengan pencatatan manual.
 
 - **Rencana keuangan**: menu "Rencana" saat ini hanya halaman penanda
   ("Segera hadir"). Isi fiturnya belum dirancang.
-- **Migrasi penutup celah `pribadi = true`**: kolom `pribadi` (migrasi 11)
-  disiapkan tetapi tidak dipakai aplikasi. Karena izinnya diberikan ke
-  pengguna login, seseorang yang memanggil API Supabase langsung masih bisa
-  membuat transaksi `pribadi = true`. Rencananya sebuah migrasi baru menutup
-  celah itu (detail: `supabase/README.md`, bagian "Transaksi pribadi").
 - **Pemilih ikon kantong**: sekarang ikon dipilih otomatis dari kata kunci
   pada nama kantong; pilihan manual oleh pengguna belum ada.
 - **Supabase terpisah untuk data asli**: project demo ini hanya untuk data
