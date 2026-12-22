@@ -624,9 +624,13 @@ begin
   v_lap := v_lap || E'\n== 7. Transaksi (migrasi 7) ==\n';
   -- =================================================================
   v_hari := (now() at time zone 'Asia/Jakarta')::date;
-  select id into v_ka  from public.kantong where rumah_tangga_id = v_rt_a order by urutan, dibuat_pada limit 1;
-  select id into v_ka2 from public.kantong where rumah_tangga_id = v_rt_a order by urutan, dibuat_pada offset 1 limit 1;
-  select id into v_kb  from public.kantong where rumah_tangga_id = v_rt_b order by urutan, dibuat_pada limit 1;
+  -- "id" ditambahkan sebagai pemutus seri: beberapa kantong uji bisa punya urutan
+  -- dan waktu buat yang sama (satu transaksi), dan tanpa pemutus seri dua query
+  -- terpisah bisa memilih baris yang SAMA. Kantong kedua dipilih secara eksplisit
+  -- BUKAN kantong pertama.
+  select id into v_ka  from public.kantong where rumah_tangga_id = v_rt_a order by urutan, dibuat_pada, id limit 1;
+  select id into v_ka2 from public.kantong where rumah_tangga_id = v_rt_a and id <> v_ka order by urutan, dibuat_pada, id limit 1;
+  select id into v_kb  from public.kantong where rumah_tangga_id = v_rt_b order by urutan, dibuat_pada, id limit 1;
 
   -- ---- Struktur keamanan tabel
   select relrowsecurity::text into v_judul from pg_class where oid = 'public.transaksi'::regclass;
