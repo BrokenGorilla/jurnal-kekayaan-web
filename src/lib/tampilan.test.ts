@@ -5,7 +5,8 @@ import {
   pilihIkon,
   adalahKunciIkon,
   DAFTAR_IKON,
-  periodeTerparah,
+  ringkasKartu,
+  teksStatusPeriode,
   sisaHariBulan,
   statusKeseluruhan,
   susunDataKantong,
@@ -70,22 +71,76 @@ const baris = (periode: DataKantong["periode"]): DataKantong => ({
   periode,
 });
 
-describe("periodeTerparah", () => {
-  it("memilih persen tertinggi di antara periode", () => {
-    const hasil = periodeTerparah([
-      { periode: "harian", terpakai: 10, limit: 100, status: "aman" },
-      { periode: "mingguan", terpakai: 95, limit: 100, status: "dekat" },
-      { periode: "bulanan", terpakai: 50, limit: 100, status: "aman" },
+describe("ringkasKartu", () => {
+  it("persen dan status cincin = BULANAN, walau harian sudah lewat", () => {
+    const r = ringkasKartu([
+      { periode: "harian", terpakai: 231, limit: 100, status: "lewat" },
+      { periode: "mingguan", terpakai: 80, limit: 100, status: "aman" },
+      { periode: "bulanan", terpakai: 40, limit: 100, status: "aman" },
     ]);
-    expect(hasil.periode).toBe("mingguan");
-    expect(hasil.persen).toBe(95);
+    expect(r.persen).toBe(40);
+    expect(r.statusBulan).toBe("aman");
+    expect(r.statusPeringatan).toBe("lewat");
+    expect(r.teksPeringatan).toBe("Melebihi limit harian");
+    expect(r.periode.periode).toBe("harian");
   });
-  it("seri -> periode yang lebih pendek", () => {
-    const hasil = periodeTerparah([
-      { periode: "harian", terpakai: 50, limit: 100, status: "aman" },
+  it("bulanan tepat 100%: bukan melebihi (mendekati, sisa 0)", () => {
+    const r = ringkasKartu([
+      { periode: "bulanan", terpakai: 100, limit: 100, status: "dekat" },
+    ]);
+    expect(r.persen).toBe(100);
+    expect(r.statusBulan).toBe("dekat");
+    expect(r.teksPeringatan).toBe("Mencapai limit");
+  });
+  it("bulanan lewat: tulisan polos 'Melebihi limit' dan angka bulanan", () => {
+    const r = ringkasKartu([
+      { periode: "harian", terpakai: 150, limit: 100, status: "lewat" },
+      { periode: "bulanan", terpakai: 120, limit: 100, status: "lewat" },
+    ]);
+    expect(r.persen).toBe(120);
+    expect(r.teksPeringatan).toBe("Melebihi limit");
+    expect(r.periode.periode).toBe("bulanan");
+  });
+  it("semua aman: tampil bulanan", () => {
+    const r = ringkasKartu([
+      { periode: "harian", terpakai: 10, limit: 100, status: "aman" },
+      { periode: "bulanan", terpakai: 20, limit: 100, status: "aman" },
+    ]);
+    expect(r.teksPeringatan).toBe("Aman");
+    expect(r.periode.periode).toBe("bulanan");
+  });
+  it("harian dan mingguan sama-sama lewat: mingguan (lebih panjang) dipilih", () => {
+    const r = ringkasKartu([
+      { periode: "harian", terpakai: 150, limit: 100, status: "lewat" },
+      { periode: "mingguan", terpakai: 150, limit: 100, status: "lewat" },
       { periode: "bulanan", terpakai: 50, limit: 100, status: "aman" },
     ]);
-    expect(hasil.periode).toBe("harian");
+    expect(r.teksPeringatan).toBe("Melebihi limit mingguan");
+  });
+});
+
+describe("ringkasKartu: mencapai limit", () => {
+  it("harian tepat 100% walau bulanan juga kuning: tulisan menyebut harian", () => {
+    const r = ringkasKartu([
+      { periode: "harian", terpakai: 100, limit: 100, status: "dekat" },
+      { periode: "bulanan", terpakai: 92, limit: 100, status: "dekat" },
+    ]);
+    expect(r.teksPeringatan).toBe("Mencapai limit harian");
+  });
+  it("kuning biasa (95%) tetap 'Mendekati limit'", () => {
+    const r = ringkasKartu([
+      { periode: "bulanan", terpakai: 95, limit: 100, status: "dekat" },
+    ]);
+    expect(r.teksPeringatan).toBe("Mendekati limit");
+  });
+});
+
+describe("teksStatusPeriode", () => {
+  it("harian dan mingguan memakai nama periode; bulanan dan aman polos", () => {
+    expect(teksStatusPeriode("lewat", "harian")).toBe("Melebihi limit harian");
+    expect(teksStatusPeriode("dekat", "mingguan")).toBe("Mendekati limit mingguan");
+    expect(teksStatusPeriode("lewat", "bulanan")).toBe("Melebihi limit");
+    expect(teksStatusPeriode("aman", "harian")).toBe("Aman");
   });
 });
 

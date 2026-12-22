@@ -7,6 +7,7 @@ import {
   ringkasPeringatan,
   susunPeriode,
   type BarisPeriode,
+  type Periode,
   type Status,
 } from "@/lib/anggaran";
 
@@ -69,29 +70,53 @@ export function susunDataKantong(
   });
 }
 
-export type PeriodeTerparah = BarisPeriode & { persen: number };
+// Bahan tampilan satu kartu/cincin kantong.
+//   - persen dan statusBulan: SELALU terhadap jatah BULANAN (itu yang dipakai
+//     cincin, angka persen, dan warna kartu).
+//   - statusPeringatan dan teksPeringatan: status terburuk di antara harian,
+//     mingguan, dan bulanan, ditulis dengan nama periodenya ("Melebihi limit
+//     harian"). Peringatan harian/mingguan cukup tampil sebagai tulisan; ia
+//     tidak mengubah persen maupun warna cincin.
+//   - periode: periode yang angkanya ditampilkan ("Sisa Rp..." / "Lewat
+//     Rp..."): yang memicu peringatan, atau bulanan bila semuanya aman.
+export type RingkasanKartu = {
+  persen: number;
+  statusBulan: Status;
+  statusPeringatan: Status;
+  teksPeringatan: string;
+  periode: BarisPeriode;
+};
 
-// Periode dengan persen pemakaian tertinggi di antara harian/mingguan/bulanan
-// yang ada untuk satu kantong. Kalau sama besar, yang lebih pendek (urutan
-// pertama) dipilih.
-export function periodeTerparah(periode: BarisPeriode[]): PeriodeTerparah {
-  let terbaik = periode[0];
-  let persenTerbaik = persenTerpakai(terbaik.terpakai, terbaik.limit);
-  for (const p of periode.slice(1)) {
-    const persen = persenTerpakai(p.terpakai, p.limit);
-    if (persen > persenTerbaik) {
-      terbaik = p;
-      persenTerbaik = persen;
-    }
-  }
-  return { ...terbaik, persen: persenTerbaik };
+// Terpakai tepat sama dengan limit (jatah habis, belum melebihi).
+function adalahTepatLimit(p: BarisPeriode): boolean {
+  return p.limit > 0 && p.terpakai === p.limit;
 }
 
-// Urut dari persen periode-terparah tertinggi ke terendah. Yang sama besar
-// tetap dalam urutan semula.
+export function ringkasKartu(periode: BarisPeriode[]): RingkasanKartu {
+  const bulanan =
+    periode.find((p) => p.periode === "bulanan") ?? periode[periode.length - 1];
+  const { status, pemicu } = ringkasPeringatan(periode);
+  // Seri status: yang tepat mencapai limit didahulukan, lalu periode yang
+  // lebih panjang (urutan terakhir).
+  const calon = periode.filter((p) => pemicu.includes(p.periode));
+  const dipilih =
+    calon.find((p) => adalahTepatLimit(p)) ??
+    calon[calon.length - 1] ??
+    bulanan;
+  return {
+    persen: persenTerpakai(bulanan.terpakai, bulanan.limit),
+    statusBulan: bulanan.status,
+    statusPeringatan: status,
+    teksPeringatan: teksStatusPeriode(status, dipilih.periode, adalahTepatLimit(dipilih)),
+    periode: dipilih,
+  };
+}
+
+// Urut dari persen BULANAN tertinggi ke terendah (sama dengan angka di
+// cincin). Yang sama besar tetap dalam urutan semula.
 export function urutPersenTertinggi(daftar: DataKantong[]): DataKantong[] {
   return daftar
-    .map((k, indeks) => ({ k, indeks, persen: periodeTerparah(k.periode).persen }))
+    .map((k, indeks) => ({ k, indeks, persen: ringkasKartu(k.periode).persen }))
     .sort((a, b) => b.persen - a.persen || a.indeks - b.indeks)
     .map((x) => x.k);
 }
@@ -114,6 +139,20 @@ export const TEKS_STATUS: Record<Status, string> = {
   dekat: "Mendekati limit",
   lewat: "Melebihi limit",
 };
+
+// Tulisan status dengan nama periode untuk harian dan mingguan: "Melebihi
+// limit harian". Bulanan dan "Aman" tetap polos ("Melebihi limit"), karena
+// bulanan adalah ukuran bawaan cincin.
+// Tepat di limit (tepatLimit) ditulis "Mencapai limit".
+export function teksStatusPeriode(
+  status: Status,
+  periode: Periode,
+  tepatLimit = false,
+): string {
+  const dasar = status === "dekat" && tepatLimit ? "Mencapai limit" : TEKS_STATUS[status];
+  if (status === "aman" || periode === "bulanan") return dasar;
+  return `${dasar} ${periode}`;
+}
 
 // ---------------------------------------------------------------------
 // Tanggal

@@ -208,7 +208,7 @@ Masuk ke ketiganya di browser terpisah.
 | 3 | C: segarkan Beranda. | C **tidak** melihat transaksi itu, dan pemakaian kantong C tetap Rp0. |
 | 4 | B: pada transaksi milik A, buka **Ubah atau hapus**, ganti jumlah jadi `12000` → **Simpan perubahan**. | Berhasil (semua anggota boleh mengubah). Tulisan "dicatat oleh" tetap nama **A**, tidak berubah jadi B. |
 | 5 | A: catat lagi `Makan dan belanja dapur` sebesar `30000` (jadi total hari ini Rp42.000 dari limit harian Rp45.000). | Kartu Makan: baris **Harian** berwarna **kuning**, lencana **"Mendekati limit · harian"** (≥ 90%). Baris Mingguan/Bulanan tetap hijau. |
-| 6 | A: catat `5000` lagi (total Rp47.000). | Lencana **merah "Melebihi limit · harian"**; tertulis "Lebih Rp2.000 dari limit". Bulanan masih hijau. |
+| 6 | A: catat `5000` lagi (total Rp47.000). | Lencana **merah "Melebihi limit · harian"**; tertulis "Lebih Rp2.000 dari limit". Bulanan masih hijau. Di Beranda dan Kantong, cincin tetap hijau dengan persen bulanan; hanya tulisan "Melebihi limit harian" yang merah. |
 | 7 | Lihat kantong `Sewa/kontrakan`. | Hanya baris **Bulanan** (bukan kantong variabel: tidak ada Harian/Mingguan). |
 | 8 | Coba catat jumlah `0`, jumlah `abc`, jumlah `2000000000`. | Masing-masing ditolak dengan pesan Indonesia; isian formulir tidak hilang. |
 | 9 | Coba kolom tanggal diisi tanggal besok (di sebagian browser dibatasi otomatis). | Ditolak: "Tanggal tidak boleh di masa depan". |
@@ -270,7 +270,7 @@ membuka satu tempat lagi.
 | B3 / A | "Rumah tangga ini sudah penuh" |
 | B4 langkah 2-3 | Anggota yang dikeluarkan tidak melihat rumah tangga itu lagi, dan boleh membuat/bergabung lagi |
 | B5 langkah 1-4 | Transaksi A terlihat oleh B (dengan nama A), tidak terlihat oleh C; B boleh mengubah, pencatat tidak berubah |
-| B5 langkah 5-7 | ≥ 90% kuning "Mendekati limit"; ≥ 100% merah "Melebihi limit" dengan periode pemicunya; kantong non-variabel hanya Bulanan |
+| B5 langkah 5-7 | ≥ 90% kuning "Mendekati limit"; > 100% merah "Melebihi limit" dengan periode pemicunya (tepat 100% belum melebihi); kantong non-variabel hanya Bulanan |
 | B5 langkah 8-9 | Jumlah ≤ 0 / bukan angka / > Rp1 miliar dan tanggal masa depan ditolak |
 | B5 langkah 10-11 | Peringatan hapus kantong menyebut jumlah transaksi; anggota yang dikeluarkan tidak melihat apa pun |
 | B4 langkah 5 | Setelah 10 kode salah: "Terlalu banyak kode yang salah" |
