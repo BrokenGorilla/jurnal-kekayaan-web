@@ -1,5 +1,5 @@
 -- =====================================================================
--- UJI PRIVASI OTOMATIS (jalankan SETELAH migrasi 1 sampai 9 dan 11)
+-- UJI PRIVASI OTOMATIS (jalankan SETELAH migrasi 1 sampai 9, 11, dan 12)
 -- (Migrasi 10 tidak dibutuhkan uji ini; bila ada, jalankan juga.)
 -- =====================================================================
 -- Cara memakai: SQL Editor -> New query -> tempel SELURUH isi file ini
@@ -1206,6 +1206,27 @@ begin
     r := pg_temp.coba(v_x::uuid, 'authenticated', pg_temp.sql_gabung(substr(r, 4)));
     if r <> 'OK:ok:' || v_rt_p then raise exception 'Persiapan gagal (gabung P): %', r; end if;
   end loop;
+
+  -- ---- Saklar pribadi (migrasi 12): selama DITUTUP (bawaan), pribadi = true ditolak.
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '1000', 'uji saklar', v_hari, true));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:pribadi_nonaktif', 'Saklar ditutup: membuat transaksi pribadi = true ditolak (pribadi_nonaktif)', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '1000', 'uji saklar', v_hari, false));
+  v_lap := v_lap || pg_temp.baris(left(r, 3) = 'OK:', 'Saklar ditutup: transaksi bersama (pribadi = false) tetap bisa dibuat', r);
+  if left(r, 3) = 'OK:' then
+    v_x := substr(r, 4);
+    r := pg_temp.coba(v_p, 'authenticated', format($q$
+      with x as (update public.transaksi set pribadi = true where id = %L returning 1) select count(*)::text from x$q$, v_x));
+    v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:pribadi_nonaktif', 'Saklar ditutup: mengubah transaksi bersama menjadi pribadi ditolak', r);
+    r := pg_temp.coba(v_p, 'authenticated', format($q$
+      with x as (update public.transaksi set catatan = 'diubah' where id = %L returning 1) select count(*)::text from x$q$, v_x));
+    v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Saklar ditutup: mengubah kolom lain pada transaksi bersama tetap bisa', r);
+    r := pg_temp.coba(v_p, 'authenticated', format($q$
+      with x as (delete from public.transaksi where id = %L returning 1) select count(*)::text from x$q$, v_x));
+    if r <> 'OK:1' then raise exception 'Persiapan gagal (hapus uji saklar): %', r; end if;
+  end if;
+  -- Sisa bagian 10 menguji mesin pribadi itu sendiri, jadi saklarnya DIBUKA
+  -- di sini. Perubahan ini ikut dibatalkan bersama semua data uji.
+  execute $ff$create or replace function private.pribadi_diizinkan() returns boolean language sql stable set search_path = '' as $gate$ select true; $gate$$ff$;
 
   r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_tambah_pribadi(v_rt_p, v_kp1, '25000', 'bersama', v_hari, false));
   if left(r, 3) <> 'OK:' then raise exception 'Persiapan gagal (bersama): %', r; end if;
