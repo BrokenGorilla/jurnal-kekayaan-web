@@ -307,7 +307,9 @@ src/
 ├── app/
 │   ├── layout.tsx            Kerangka semua halaman: SATU pembungkus max-w-[480px] untuk header, halaman, dan navigasi bawah; huruf Plus Jakarta Sans lewat next/font
 │   ├── globals.css           TOKEN DESAIN gaya "Jurnal Kekayaan v1": warna, radius, huruf (satu-satunya tempat kode warna)
-│   ├── page.tsx              BERANDA: hero sisa bulan ini, baris cincin kantong (ketuk = lembar bawah), formulir catat, 20 transaksi terbaru
+│   ├── (beranda)/            Beranda di alamat "/" (nama dalam kurung tidak ikut jadi alamat)
+│   │   ├── loading.tsx       Kerangka abu-abu Beranda; file loading.tsx serupa ada di kantong, kantong/[id], kantong/kelola, laporan, email, undang
+│   │   └── page.tsx          BERANDA: hero sisa bulan ini, baris cincin kantong (ketuk = lembar bawah), formulir catat, 20 transaksi terbaru
 │   ├── masuk/page.tsx        Halaman Masuk
 │   ├── daftar/page.tsx       Halaman Daftar
 │   ├── mulai/
@@ -328,6 +330,7 @@ src/
 │       └── callback/route.ts Menerima klik tautan konfirmasi dari email
 └── components/
     ├── Header.tsx            Header + label "Mode demo: pakai data karangan"
+    ├── Kerangka.tsx          Balok abu-abu berdenyut, bahan semua file loading.tsx
     ├── Hero.tsx              Kartu gradien teal di puncak Beranda (angka besar, cincin persen, 3 chip)
     ├── NavBawah.tsx          Navigasi bawah sticky; daftar tab = array ITEM_NAV (Beranda | + Catat | Kantong)
     ├── AnggotaHeader.tsx     Lingkaran inisial anggota di header Beranda (maks 3 + "+N")
@@ -364,8 +367,11 @@ File konfigurasi di luar `src/`:
 
 - **Login lewat server (Server Action)**: kata sandi dikirim ke Supabase lewat
   server aplikasi; tidak ada kunci rahasia di kode.
-- **Cookie sesi** dikelola paket resmi `@supabase/ssr`. Sesi diperiksa dengan
-  `getUser()` (bertanya langsung ke Supabase), bukan sekadar membaca cookie.
+- **Cookie sesi** dikelola paket resmi `@supabase/ssr`. Sesi tidak
+  pernah dipercaya hanya dari cookie. `proxy.ts` dan semua Server Action memakai
+  `getUser()` (bertanya langsung ke Supabase, tahu kalau sesi dicabut). Halaman
+  memakai `getClaims()` (memeriksa tanda tangan token), yang tidak perlu bertanya
+  lagi ke Supabase kalau project memakai kunci JWT asimetris (ECC/RSA).
 - **Dua lapis penjagaan**: `proxy.ts` (cepat, untuk alur pengguna) *dan*
   pemeriksaan ulang di halaman itu sendiri.
 - **Fitur `cacheComponents` dimatikan**: template bawaan Next.js

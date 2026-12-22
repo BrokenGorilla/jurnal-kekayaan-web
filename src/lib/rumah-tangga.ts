@@ -11,7 +11,9 @@ export type RumahTangga = {
   peran: Peran;
 };
 
-// Pemeriksaan login untuk halaman dan Server Action. Belum login -> /masuk.
+// Pemeriksaan login untuk SERVER ACTION. Belum login -> /masuk.
+// getUser() bertanya langsung ke Supabase, jadi sesi yang sudah dicabut
+// (mis. pengguna keluar dari perangkat lain) langsung ditolak.
 // Dipakai di SETIAP aksi, karena Server Action bisa dipanggil langsung
 // (bukan hanya lewat tombol), jadi tidak boleh percaya halaman sebelumnya.
 export async function wajibLogin(): Promise<{
@@ -26,9 +28,31 @@ export async function wajibLogin(): Promise<{
   return { supabase, user };
 }
 
+// Pemeriksaan login untuk HALAMAN (hanya membaca). Belum login -> /masuk.
+// getClaims() memeriksa tanda tangan dan masa berlaku token. Kalau project
+// memakai kunci asimetris (ECC/RSA), itu dilakukan di server ini tanpa bertanya
+// ke Supabase; kalau masih kunci lama (HS256), otomatis bertanya ke Supabase.
+//
+// getClaims() TIDAK tahu kalau sesi sudah dicabut. Itu aman di sini karena
+// src/proxy.ts sudah memanggil getUser() untuk permintaan halaman yang sama.
+// Jadi: jangan pakai fungsi ini di Server Action, dan jangan mengganti
+// getUser() di proxy tanpa memikirkan ulang fungsi ini.
+async function wajibLoginHalaman(): Promise<{
+  supabase: SupabaseClient;
+  user: { id: string };
+}> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  // "sub" (subject) = id pengguna di dalam token.
+  const id = data?.claims.sub;
+  if (!id) redirect("/masuk");
+  return { supabase, user: { id } };
+}
+
 export type Konteks = {
   supabase: SupabaseClient;
-  user: User;
+  // Hanya id: halaman tidak butuh data akun yang lain.
+  user: { id: string };
   // Rumah tangga tempat pengguna menjadi anggota. Sejak migrasi 6 (satu
   // pengguna = satu rumah tangga) isinya paling banyak SATU. Tetap berupa
   // daftar agar kode lama tidak perlu dirombak; kalau suatu saat aturannya
@@ -43,22 +67,22 @@ export type Konteks = {
   galat?: string;
 };
 
-// Memuat siapa yang login + rumah tangganya. `rt` = nilai ?rt= dari alamat.
+// Dipakai HALAMAN: memuat siapa yang login + rumah tangganya. `rt` = nilai ?rt= dari alamat.
 // Data rumah tangga lain TIDAK mungkin ikut: database (RLS) tidak
 // mengembalikannya, jadi di sini pun tidak perlu disaring ulang.
 export async function muatKonteks(rt: unknown): Promise<Konteks> {
-  const { supabase, user } = await wajibLogin();
+  const { supabase, user } = await wajibLoginHalaman();
 
-  const [anggota, rumah] = await Promise.all([
-    supabase
-      .from("anggota_rumah_tangga")
-      .select("rumah_tangga_id, peran, bergabung_pada")
-      .eq("user_id", user.id)
-      .order("bergabung_pada", { ascending: true }),
-    supabase.from("rumah_tangga").select("id, nama"),
-  ]);
+  // SATU query: baris keanggotaan saya, sekaligus nama rumah tangganya.
+  // Tulisan rumah_tangga(id, nama) meminta Supabase mengikuti kunci asing
+  // rumah_tangga_id dan menyertakan baris yang ditunjuk. RLS tetap berlaku di
+  // KEDUA tabel: kalau rumah tangganya tidak boleh dilihat, isinya null.
+  const { data, error } = await supabase
+    .from("anggota_rumah_tangga")
+    .select("peran, rumah_tangga(id, nama)")
+    .eq("user_id", user.id)
+    .order("bergabung_pada", { ascending: true });
 
-  const error = anggota.error ?? rumah.error;
   if (error) {
     return {
       supabase,
@@ -69,19 +93,15 @@ export async function muatKonteks(rt: unknown): Promise<Konteks> {
     };
   }
 
-  const namaPerId = new Map(
-    (rumah.data ?? []).map((r) => [r.id as string, r.nama as string]),
-  );
+  // Tanpa tipe database, TypeScript mengira rumah_tangga berupa daftar.
+  // Sebenarnya satu objek, karena satu keanggotaan menunjuk satu rumah tangga.
+  const baris = (data ?? []) as unknown as {
+    peran: Peran;
+    rumah_tangga: { id: string; nama: string } | null;
+  }[];
   const daftar: RumahTangga[] = [];
-  for (const a of anggota.data ?? []) {
-    const nama = namaPerId.get(a.rumah_tangga_id as string);
-    if (nama !== undefined) {
-      daftar.push({
-        id: a.rumah_tangga_id as string,
-        nama,
-        peran: a.peran as Peran,
-      });
-    }
+  for (const { peran, rumah_tangga: rumah } of baris) {
+    if (rumah) daftar.push({ id: rumah.id, nama: rumah.nama, peran });
   }
 
   const dipilih = adalahUuid(rt) ? daftar.find((d) => d.id === rt) : undefined;

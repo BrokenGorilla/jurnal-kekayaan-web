@@ -103,6 +103,7 @@ export function terjemahkanGalatDb(error: {
     case "42501": // tidak punya izin
       return "Anda tidak punya izin untuk melakukan ini.";
     case "42P01": // tabel tidak ada
+    case "PGRST200": // hubungan antartabel tidak ada (tabelnya belum dibuat)
     case "PGRST202": // fungsi tidak ada
     case "PGRST205": // tabel tidak ada di cache API
       return "Database belum siap. Jalankan dulu file SQL di folder supabase/migrations (lihat README).";
