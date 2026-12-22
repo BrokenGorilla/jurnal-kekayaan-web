@@ -27,7 +27,8 @@ sesuai.
 | **d3** | `migrations/20261218000011_transaksi_pribadi.sql` (migrasi **11**; nomor 10 sengaja dikosongkan). Menyiapkan kolom `pribadi` di database, **belum dipakai aplikasi** (lihat bagian "Transaksi pribadi: disiapkan, belum dipakai" di bawah). | `Success. No rows returned` |
 | **d4** | `migrations/20261218000012_kunci_transaksi_pribadi.sql` (migrasi **12**). Menutup celah `pribadi = true` lewat pemanggilan API langsung: saklar `private.pribadi_diizinkan()` (selalu `false`) dicek oleh penjaga kolom transaksi. Tidak mengubah data. | `Success. No rows returned` |
 | **d5** | `migrations/20261218000013_ikon_kantong.sql` (migrasi **13**). Menambah kolom `kantong.ikon` (kosong = otomatis dari nama) dengan constraint daftar 10 ikon. Tidak mengubah data. | `Success. No rows returned` |
-| **e** | `tests/uji_privasi.sql` (uji otomatis) | Pesan error **yang disengaja** (supaya data uji dibatalkan) yang baris pertamanya `SEMUA 392 UJI LULUS`. Angka 392 (uji ini membutuhkan migrasi 11, 12, dan 13) adalah jumlah uji pada versi ini dan bisa bertambah di versi berikutnya; yang penting kalimatnya `SEMUA n UJI LULUS`, bukan `ADA n DARI m UJI GAGAL`. |
+| **d6** | `migrations/20261222000014_fondasi_impor.sql` (migrasi **14**). Menambah tabel `sumber_email`, `aturan_kata_kunci`, `transaksi_masuk` (kotak masuk impor), kolom `transaksi.kunci_impor`, dan fungsi `impor_transaksi` serta `kategorikan_masuk`. Belum ada kode Google; ini hanya fondasinya. Tidak mengubah data lama. | `Success. No rows returned` |
+| **e** | `tests/uji_privasi.sql` (uji otomatis) | Pesan error **yang disengaja** (supaya data uji dibatalkan) yang baris pertamanya `SEMUA 501 UJI LULUS`. Angka 501 (uji ini membutuhkan migrasi 11, 12, 13, dan 14) adalah jumlah uji pada versi ini dan bisa bertambah di versi berikutnya; yang penting kalimatnya `SEMUA n UJI LULUS`, bukan `ADA n DARI m UJI GAGAL`. |
 
 Query pengecekan untuk langkah **a** (hanya membaca):
 
@@ -64,7 +65,8 @@ yang kosong, jalankan 1 sampai 9 dan 11 lalu uji).
 | 11 | `migrations/20261218000011_transaksi_pribadi.sql` | Kolom `transaksi.pribadi` dan fungsi pendukungnya, **disiapkan di database tetapi belum dipakai aplikasi** (lihat bagian di bawah tabel ini) |
 | 12 | `migrations/20261218000012_kunci_transaksi_pribadi.sql` | Saklar `private.pribadi_diizinkan()` (selalu `false`) dan penjaga kolom transaksi versi baru: `pribadi = true` ditolak (`pribadi_nonaktif`) |
 | 13 | `migrations/20261218000013_ikon_kantong.sql` | Kolom `kantong.ikon` (NULL = otomatis dari nama) dengan constraint `kantong_ikon_valid` (10 kunci ikon) dan izin kolom untuk pengguna login |
-| (cek) | `tests/uji_privasi.sql` | Uji otomatis 392 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
+| 14 | `migrations/20261222000014_fondasi_impor.sql` | Fondasi impor: `sumber_email` (maks 20/rumah tangga), `aturan_kata_kunci` (maks 100), `transaksi_masuk` (kotak masuk, maks 300), `transaksi.kunci_impor` (sidik jari anti-dobel), `impor_transaksi()` (maks 200 baris/panggilan, semua-atau-tidak-sama-sekali) dan `kategorikan_masuk()`. Semua anggota rumah tangga melihat dan mengurusnya; pengguna tidak bisa menulis ke kotak masuk langsung lewat tabel |
+| (cek) | `tests/uji_privasi.sql` | Uji otomatis 501 pemeriksaan (lihat `docs/UJI_PRIVASI.md`) |
 
 ### Transaksi pribadi: disiapkan di database, belum dipakai aplikasi
 

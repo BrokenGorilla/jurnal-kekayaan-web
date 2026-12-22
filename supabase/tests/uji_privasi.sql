@@ -1,12 +1,12 @@
 -- =====================================================================
--- UJI PRIVASI OTOMATIS (jalankan SETELAH migrasi 1 sampai 9, 11, 12, dan 13)
+-- UJI PRIVASI OTOMATIS (jalankan SETELAH migrasi 1 sampai 9, 11, 12, 13, dan 14)
 -- (Migrasi 10 tidak dibutuhkan uji ini; bila ada, jalankan juga.)
 -- =====================================================================
 -- Cara memakai: SQL Editor -> New query -> tempel SELURUH isi file ini
 -- -> Run.
 --
 -- Apa yang terjadi:
---   1. Skrip membuat 10 pengguna PALSU (A sampai G, lalu P, Q, R) dan beberapa rumah
+--   1. Skrip membuat 11 pengguna PALSU (A sampai G, lalu P, Q, R, S) dan beberapa rumah
 --      tangga, lalu "menyamar" jadi tiap pengguna untuk mencoba hal-hal
 --      yang SEHARUSNYA berhasil dan yang SEHARUSNYA ditolak.
 --   2. Di akhir, skrip SENGAJA berhenti dengan sebuah ERROR yang isinya
@@ -131,6 +131,37 @@ as $$
 $$;
 
 
+
+-- Pembantu untuk uji impor (migrasi 14).
+create or replace function pg_temp.sql_impor(p_rt uuid, p_json text)
+returns text
+language sql
+as $$
+  select format('select i.ke_transaksi || ''|'' || i.ke_kotak_masuk || ''|'' || i.dilewati from public.impor_transaksi(%L, %L::jsonb) i', p_rt, p_json);
+$$;
+
+create or replace function pg_temp.baris_impor(p_kunci text, p_tanggal date, p_jumlah bigint, p_catatan text, p_sumber text, p_kantong uuid)
+returns jsonb
+language sql
+as $$
+  select jsonb_build_object('kunci', p_kunci, 'tanggal', p_tanggal, 'jumlah', p_jumlah,
+                            'catatan', p_catatan, 'sumber', p_sumber, 'kantong_id', p_kantong);
+$$;
+
+create or replace function pg_temp.sql_sumber(p_rt uuid, p_nama text, p_alamat text)
+returns text
+language sql
+as $$
+  select format('with x as (insert into public.sumber_email (rumah_tangga_id, nama, alamat) values (%L, %L, %L) returning 1) select count(*)::text from x', p_rt, p_nama, p_alamat);
+$$;
+
+create or replace function pg_temp.sql_aturan(p_rt uuid, p_kata text, p_kantong uuid)
+returns text
+language sql
+as $$
+  select format('with x as (insert into public.aturan_kata_kunci (rumah_tangga_id, kata_kunci, kantong_id) values (%L, %L, %L) returning 1) select count(*)::text from x', p_rt, p_kata, p_kantong);
+$$;
+
 do $uji$
 declare
   -- Tujuh pengguna palsu.
@@ -186,6 +217,15 @@ declare
   v_tp_kemarin uuid;
   v_tp_q uuid;
   v_tot bigint;
+  -- Bagian 13 (fondasi impor, migrasi 14): S = anggota kedua di rumah tangga P.
+  v_s uuid := gen_random_uuid();
+  v_kk1 uuid;
+  v_kk2 uuid;
+  v_kk3 uuid;
+  v_kb2 uuid;      -- kantong milik rumah tangga B (orang luar bagi P)
+  v_inbox uuid;
+  v_tr uuid;
+  r2 text;
 begin
   -- ---------- Persiapan (dijalankan sebagai admin database) ----------
   insert into auth.users (id, email) values
@@ -1676,6 +1716,344 @@ begin
     'Izin kolom ikon: pengguna login boleh isi/ubah, anon tidak punya izin apa pun', 'izin kolom salah');
   select count(*) into v_n from pg_constraint where conrelid = 'public.kantong'::regclass and conname = 'kantong_ikon_valid';
   v_lap := v_lap || pg_temp.baris(v_n = 1, 'Constraint kantong_ikon_valid ada', v_n::text);
+
+  -- =================================================================
+  v_lap := v_lap || E'\n== 13. Fondasi impor (migrasi 14) ==\n';
+  -- =================================================================
+  -- Persiapan (admin): S menjadi anggota kedua rumah tangga P, dua kantong uji
+  -- di P, satu kantong uji di B (orang luar bagi P).
+  insert into auth.users (id, email) values (v_s, 'uji-s@uji.invalid');
+  insert into public.anggota_rumah_tangga (rumah_tangga_id, user_id, peran) values (v_rt_p, v_s, 'anggota');
+  insert into public.kantong (rumah_tangga_id, nama, limit_bulanan) values (v_rt_p, 'Uji impor satu', 100000) returning id into v_kk1;
+  insert into public.kantong (rumah_tangga_id, nama, limit_bulanan) values (v_rt_p, 'Uji impor dua', 100000) returning id into v_kk2;
+  insert into public.kantong (rumah_tangga_id, nama, limit_bulanan) values (v_rt_b, 'Uji impor luar', 100000) returning id into v_kb2;
+
+  -- ---------- Struktur dan izin ----------
+  select count(*) into v_n from pg_class
+  where oid in ('public.sumber_email'::regclass, 'public.aturan_kata_kunci'::regclass, 'public.transaksi_masuk'::regclass)
+    and relrowsecurity;
+  v_lap := v_lap || pg_temp.baris(v_n = 3, 'RLS menyala di sumber_email, aturan_kata_kunci, dan transaksi_masuk', v_n::text);
+
+  select count(*) into v_n
+  from unnest(array['public.sumber_email', 'public.aturan_kata_kunci', 'public.transaksi_masuk']) t(nama),
+       unnest(array['select', 'insert', 'update', 'delete']) h(hak)
+  where has_table_privilege('anon', t.nama, h.hak);
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'anon tidak diberi izin apa pun di tiga tabel baru (GRANT)', v_n::text);
+
+  v_lap := v_lap || pg_temp.baris(
+    not has_table_privilege('authenticated', 'public.transaksi_masuk', 'insert')
+    and not has_column_privilege('authenticated', 'public.transaksi_masuk', 'kunci_unik', 'update')
+    and not has_column_privilege('authenticated', 'public.transaksi_masuk', 'rumah_tangga_id', 'update')
+    and not has_column_privilege('authenticated', 'public.transaksi', 'kunci_impor', 'insert')
+    and not has_column_privilege('authenticated', 'public.transaksi', 'kunci_impor', 'update')
+    and not has_column_privilege('authenticated', 'public.sumber_email', 'rumah_tangga_id', 'update')
+    and not has_column_privilege('authenticated', 'public.aturan_kata_kunci', 'rumah_tangga_id', 'update'),
+    'Pengguna login tak bisa menulis ke kotak masuk, mengisi sidik jari, atau memindahkan baris antar rumah tangga (GRANT)', 'izin kolom salah');
+
+  select count(*) into v_n from pg_proc p
+  where p.pronamespace = 'public'::regnamespace and p.proname in ('impor_transaksi', 'kategorikan_masuk')
+    and p.prosecdef and p.proconfig @> array['search_path=""'];
+  v_lap := v_lap || pg_temp.baris(v_n = 2, 'impor_transaksi dan kategorikan_masuk: security definer dengan search_path kosong', v_n::text);
+
+  v_lap := v_lap || pg_temp.baris(
+    not has_function_privilege('anon', 'public.impor_transaksi(uuid,jsonb)', 'execute')
+    and not has_function_privilege('anon', 'public.kategorikan_masuk(uuid,uuid)', 'execute')
+    and has_function_privilege('authenticated', 'public.impor_transaksi(uuid,jsonb)', 'execute')
+    and has_function_privilege('authenticated', 'public.kategorikan_masuk(uuid,uuid)', 'execute')
+    and not has_function_privilege('authenticated', 'private.batasi_jumlah_baris()', 'execute'),
+    'Hanya pengguna login boleh menjalankan fungsi impor; fungsi pembatas (trigger) tidak bisa dijalankan langsung', 'izin fungsi salah');
+
+  -- ---------- impor_transaksi: jalan bahagia ----------
+  v_judul := jsonb_build_array(
+    pg_temp.baris_impor('uji-impor-0001', v_hari - 1, 25000, 'indomaret', 'DANA', v_kk1),
+    pg_temp.baris_impor('uji-impor-0002', v_hari, 40000, 'warung', 'OVO', v_kk2),
+    pg_temp.baris_impor('uji-impor-0003', v_hari, 15000, 'toko x', 'DANA', null))::text;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2|1|0', 'Impor 3 baris: 2 langsung jadi transaksi, 1 masuk kotak masuk, 0 dilewati', r);
+
+  select count(*) into v_n from public.transaksi
+  where rumah_tangga_id = v_rt_p and kunci_impor in ('uji-impor-0001', 'uji-impor-0002')
+    and not pribadi and dicatat_oleh = v_p;
+  v_lap := v_lap || pg_temp.baris(v_n = 2, 'Baris dengan kantong jadi transaksi BERSAMA atas nama pengimpor', v_n::text);
+  select count(*) into v_n from public.transaksi
+  where rumah_tangga_id = v_rt_p and kunci_impor = 'uji-impor-0001'
+    and kantong_id = v_kk1 and jumlah = 25000 and catatan = 'indomaret' and tanggal = v_hari - 1;
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Isi transaksi hasil impor benar (kantong, jumlah, catatan, tanggal)', v_n::text);
+  select count(*) into v_n from public.transaksi_masuk
+  where rumah_tangga_id = v_rt_p and kunci_unik = 'uji-impor-0003'
+    and sumber = 'DANA' and jumlah = 15000 and catatan = 'toko x' and tanggal = v_hari;
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Baris tanpa kantong masuk kotak masuk lengkap dengan sumbernya', v_n::text);
+
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0|0|3', 'Impor ulang baris yang sama: semuanya dilewati, tidak ada yang tergandakan', r);
+  select count(*) into v_n from public.transaksi where rumah_tangga_id = v_rt_p and kunci_impor like 'uji-impor-%';
+  select count(*) into v_total_a from public.transaksi_masuk where rumah_tangga_id = v_rt_p and kunci_unik like 'uji-impor-%';
+  v_lap := v_lap || pg_temp.baris(v_n = 2 and v_total_a = 1, 'Setelah impor ulang: tetap 2 transaksi dan 1 baris kotak masuk', v_n || ' / ' || v_total_a);
+
+  v_judul := jsonb_build_array(
+    pg_temp.baris_impor('uji-impor-0004', v_hari, 1000, null, null, v_kk1),
+    pg_temp.baris_impor('uji-impor-0004', v_hari, 1000, null, null, v_kk1))::text;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1|0|1', 'Sidik jari kembar dalam satu panggilan: yang kedua dilewati', r);
+
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, '[]'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0|0|0', 'Larik kosong: tidak terjadi apa-apa dan bukan galat', r);
+
+  -- ---------- impor_transaksi: baris tidak sah ditolak ----------
+  foreach v_x in array array[
+    'jumlah nol##[{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":0}]',
+    'jumlah negatif##[{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":-5}]',
+    'jumlah desimal##[{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":1.5}]',
+    'jumlah berupa teks##[{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":"100"}]',
+    'jumlah di atas Rp1 miliar##[{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":1000000001}]',
+    'jumlah tidak ada##[{"kunci":"uji-bad-0001","tanggal":"TGL"}]',
+    'tanggal besok##[{"kunci":"uji-bad-0001","tanggal":"BESOK","jumlah":1000}]',
+    'tanggal bukan tanggal (bulan 13)##[{"kunci":"uji-bad-0001","tanggal":"2026-13-45","jumlah":1000}]',
+    'tanggal sebelum tahun 2000##[{"kunci":"uji-bad-0001","tanggal":"1999-12-31","jumlah":1000}]',
+    'tanggal tidak ada##[{"kunci":"uji-bad-0001","jumlah":1000}]',
+    'sidik jari terlalu pendek##[{"kunci":"abc","tanggal":"TGL","jumlah":1000}]',
+    'sidik jari berisi spasi##[{"kunci":"uji bad 0001","tanggal":"TGL","jumlah":1000}]',
+    'sidik jari tidak ada##[{"tanggal":"TGL","jumlah":1000}]',
+    'kantong_id bukan uuid##[{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":1000,"kantong_id":"bukan-uuid"}]',
+    'catatan berisi baris baru##[{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":1000,"catatan":"a\nb"}]',
+    'catatan berisi spasi lebar-nol##[{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":1000,"catatan":"a\u200bb"}]',
+    'catatan 101 karakter##[{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":1000,"catatan":"X101"}]',
+    'catatan bukan teks##[{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":1000,"catatan":123}]',
+    'sumber 41 karakter##[{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":1000,"sumber":"S41"}]',
+    'baris bukan objek##["x"]',
+    'bukan larik (objek)##{"kunci":"uji-bad-0001","tanggal":"TGL","jumlah":1000}'
+  ] loop
+    r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p,
+      replace(replace(replace(replace(split_part(v_x, '##', 2),
+        'TGL', v_hari::text), 'BESOK', (v_hari + 1)::text),
+        'X101', repeat('x', 101)), 'S41', repeat('s', 41))));
+    v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:baris_tidak_valid', 'Impor ditolak: ' || split_part(v_x, '##', 1), r);
+  end loop;
+
+  v_judul := jsonb_build_array(
+    pg_temp.baris_impor('uji-impor-0005', v_hari, 1000, null, null, v_kk1),
+    pg_temp.baris_impor('uji-impor-0006', v_hari, 0, null, null, v_kk1))::text;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  select count(*) into v_n from public.transaksi where rumah_tangga_id = v_rt_p and kunci_impor = 'uji-impor-0005';
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:baris_tidak_valid' and v_n = 0, 'Semua atau tidak sama sekali: satu baris tidak sah membatalkan baris sah di sebelahnya', r || ' / ' || v_n);
+
+  v_judul := jsonb_build_array(pg_temp.baris_impor('uji-impor-0007', v_hari, 1000, null, null, v_kb2))::text;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:kantong_tidak_ditemukan', 'Impor ke kantong milik rumah tangga LAIN ditolak', r);
+
+  -- ---------- impor_transaksi: siapa yang boleh ----------
+  v_judul := jsonb_build_array(pg_temp.baris_impor('uji-impor-0008', v_hari, 1000, null, null, null))::text;
+  r := pg_temp.coba(v_b, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'Orang luar (B) tidak bisa mengimpor ke rumah tangga P', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(gen_random_uuid(), v_judul));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:bukan_anggota', 'Rumah tangga yang tidak ada dijawab sama persis (bukan_anggota)', r);
+  r := pg_temp.coba(null, 'anon', pg_temp.sql_impor(v_rt_p, v_judul));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon ditolak menjalankan impor_transaksi', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul), format('{"sub":"%s","is_anonymous":true}', v_p));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:akun_anonim', 'Akun anonim ditolak menjalankan impor_transaksi', r);
+  r := pg_temp.coba(null, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:belum_login', 'Tanpa login (role authenticated tanpa sub) ditolak', r);
+  select count(*) into v_n from public.transaksi_masuk where kunci_unik = 'uji-impor-0008';
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Percobaan orang luar/anon tidak meninggalkan baris apa pun', v_n::text);
+
+  -- ---------- impor_transaksi: batas ----------
+  select jsonb_agg(pg_temp.baris_impor('uji-banyak-' || lpad(g::text, 4, '0'), v_hari, 1000, null, null, v_kk1))::text
+    into v_judul from generate_series(1, 201) g;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:terlalu_banyak_baris', 'Satu panggilan impor paling banyak 200 baris (201 ditolak)', r);
+  select jsonb_agg(pg_temp.baris_impor('uji-banyak-' || lpad(g::text, 4, '0'), v_hari, 1000, null, null, v_kk1))::text
+    into v_judul from generate_series(1, 200) g;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:200|0|0', 'Tepat 200 baris diterima', r);
+  delete from public.transaksi where rumah_tangga_id = v_rt_p and kunci_impor like 'uji-banyak-%';
+
+  select count(*) into v_n from public.transaksi_masuk where rumah_tangga_id = v_rt_p;
+  insert into public.transaksi_masuk (rumah_tangga_id, jumlah, tanggal, kunci_unik)
+    select v_rt_p, 1000, v_hari, 'uji-isi-' || lpad(g::text, 4, '0') from generate_series(1, 299 - v_n) g;
+  select count(*) into v_n from public.transaksi_masuk where rumah_tangga_id = v_rt_p;
+  v_judul := jsonb_build_array(
+    pg_temp.baris_impor('uji-impor-0009', v_hari, 1000, null, null, null),
+    pg_temp.baris_impor('uji-impor-0010', v_hari, 1000, null, null, null))::text;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  select count(*) into v_total_a from public.transaksi_masuk where rumah_tangga_id = v_rt_p;
+  v_lap := v_lap || pg_temp.baris(v_n = 299 and r = 'ERR:P0001:batas_kotak_masuk' and v_total_a = 299,
+    'Kotak masuk penuh (maks 300): impor 2 baris saat sisa 1 ditolak seluruhnya, tanpa sisa setengah jadi', r || ' / ' || v_n || ' -> ' || v_total_a);
+  delete from public.transaksi_masuk where rumah_tangga_id = v_rt_p and kunci_unik like 'uji-isi-%';
+
+  -- ---------- kategorikan_masuk ----------
+  select id into v_inbox from public.transaksi_masuk where rumah_tangga_id = v_rt_p and kunci_unik = 'uji-impor-0003';
+  r  := pg_temp.coba(v_b, 'authenticated', format($q$select public.kategorikan_masuk(%L, %L)::text$q$, v_inbox, v_kk1));
+  r2 := pg_temp.coba(v_b, 'authenticated', format($q$select public.kategorikan_masuk(%L, %L)::text$q$, gen_random_uuid(), v_kk1));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:tidak_ditemukan' and r2 = r, 'Orang luar (B): baris milik rumah tangga P dijawab SAMA dengan id yang tidak ada', r || ' / ' || r2);
+
+  r := pg_temp.coba(v_s, 'authenticated', format($q$select public.kategorikan_masuk(%L, %L)::text$q$, v_inbox, v_kb2));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:kantong_tidak_ditemukan', 'Kantong milik rumah tangga lain ditolak saat mengategorikan', r);
+  r := pg_temp.coba(v_s, 'authenticated', format($q$select public.kategorikan_masuk(%L, null)::text$q$, v_inbox));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:kantong_tidak_ditemukan', 'Kantong kosong (null) ditolak saat mengategorikan', r);
+  select count(*) into v_n from public.transaksi_masuk where id = v_inbox;
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Penolakan tadi tidak menghapus baris kotak masuk', v_n::text);
+
+  r := pg_temp.coba(null, 'anon', format($q$select public.kategorikan_masuk(%L, %L)::text$q$, v_inbox, v_kk1));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon ditolak menjalankan kategorikan_masuk', r);
+  r := pg_temp.coba(v_s, 'authenticated', format($q$select public.kategorikan_masuk(%L, %L)::text$q$, v_inbox, v_kk1), format('{"sub":"%s","is_anonymous":true}', v_s));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:akun_anonim', 'Akun anonim ditolak menjalankan kategorikan_masuk', r);
+  r := pg_temp.coba(null, 'authenticated', format($q$select public.kategorikan_masuk(%L, %L)::text$q$, v_inbox, v_kk1));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:belum_login', 'Tanpa login ditolak menjalankan kategorikan_masuk', r);
+
+  r := pg_temp.coba(v_s, 'authenticated', format($q$select public.kategorikan_masuk(%L, %L)::text$q$, v_inbox, v_kk1));
+  v_lap := v_lap || pg_temp.baris(left(r, 3) = 'OK:', 'Anggota lain (S) mengategorikan baris kotak masuk yang diimpor P', r);
+  v_tr := case when left(r, 3) = 'OK:' then substr(r, 4)::uuid end;
+  select count(*) into v_n from public.transaksi
+  where id = v_tr and rumah_tangga_id = v_rt_p and kantong_id = v_kk1 and jumlah = 15000
+    and catatan = 'toko x' and tanggal = v_hari and kunci_impor = 'uji-impor-0003'
+    and dicatat_oleh = v_s and not pribadi;
+  v_lap := v_lap || pg_temp.baris(v_n = 1, 'Transaksi baru benar: isi dari kotak masuk, bersama, pencatatnya S, sidik jari terbawa', v_n::text);
+  select count(*) into v_n from public.transaksi_masuk where id = v_inbox;
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Baris kotak masuk hilang setelah dikategorikan', v_n::text);
+  r := pg_temp.coba(v_s, 'authenticated', format($q$select public.kategorikan_masuk(%L, %L)::text$q$, v_inbox, v_kk1));
+  v_lap := v_lap || pg_temp.baris(r = 'ERR:P0001:tidak_ditemukan', 'Mengategorikan baris yang sama dua kali: yang kedua tidak_ditemukan', r);
+  v_judul := jsonb_build_array(pg_temp.baris_impor('uji-impor-0003', v_hari, 15000, 'toko x', 'DANA', null))::text;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  select count(*) into v_n from public.transaksi_masuk where rumah_tangga_id = v_rt_p and kunci_unik = 'uji-impor-0003';
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0|0|1' and v_n = 0, 'Impor ulang baris yang sudah dikategorikan: dilewati, tidak muncul lagi di kotak masuk', r || ' / ' || v_n);
+
+  -- Jaring pengaman kedua: database sendiri menolak sidik jari kembar
+  -- (walau fungsi impor sudah memeriksa lebih dulu).
+  r := pg_temp.coba(null, 'postgres', format($q$insert into public.transaksi (rumah_tangga_id, kantong_id, jumlah, tanggal, kunci_impor) values (%L, %L, 1000, %L, 'uji-impor-0001')$q$, v_rt_p, v_kk1, v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23505:', 'Database menolak sidik jari impor kembar di tabel transaksi (indeks unik)', r);
+
+  -- ---------- Kotak masuk: RLS ----------
+  v_judul := jsonb_build_array(
+    pg_temp.baris_impor('uji-masuk-0001', v_hari, 5000, 'a', 'DANA', null),
+    pg_temp.baris_impor('uji-masuk-0002', v_hari, 6000, 'b', 'DANA', null),
+    pg_temp.baris_impor('uji-masuk-0003', v_hari, 7000, 'c', 'OVO', null))::text;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_impor(v_rt_p, v_judul));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0|3|0', 'Persiapan: tiga baris baru di kotak masuk', r);
+  r := pg_temp.coba(null, 'postgres', format($q$insert into public.transaksi_masuk (rumah_tangga_id, jumlah, tanggal, kunci_unik) values (%L, 1000, %L, 'uji-masuk-0003')$q$, v_rt_p, v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23505:', 'Database menolak sidik jari kembar di kotak masuk (unique)', r);
+
+  r := pg_temp.coba(v_s, 'authenticated', $q$select count(*)::text from public.transaksi_masuk where kunci_unik like 'uji-masuk-%'$q$);
+  v_lap := v_lap || pg_temp.baris(r = 'OK:3', 'Anggota lain (S) melihat kotak masuk rumah tangganya', r);
+  r := pg_temp.coba(v_b, 'authenticated', $q$select count(*)::text from public.transaksi_masuk where kunci_unik like 'uji-masuk-%'$q$);
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Orang luar (B) tidak melihat satu baris pun kotak masuk rumah tangga P', r);
+  r := pg_temp.coba(null, 'anon', $q$select count(*)::text from public.transaksi_masuk$q$);
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon ditolak membaca kotak masuk', r);
+
+  r := pg_temp.coba(v_b, 'authenticated', $q$with x as (update public.transaksi_masuk set jumlah = 1 where kunci_unik = 'uji-masuk-0001' returning 1) select count(*)::text from x$q$);
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Orang luar tidak bisa mengubah baris kotak masuk P (0 baris)', r);
+  r := pg_temp.coba(v_b, 'authenticated', $q$with x as (delete from public.transaksi_masuk where kunci_unik = 'uji-masuk-0001' returning 1) select count(*)::text from x$q$);
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Orang luar tidak bisa menghapus baris kotak masuk P (0 baris)', r);
+  r := pg_temp.coba(v_p, 'authenticated', format($q$insert into public.transaksi_masuk (rumah_tangga_id, jumlah, tanggal, kunci_unik) values (%L, 1000, %L, 'uji-langsung-01')$q$, v_rt_p, v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'Anggota tidak bisa memasukkan baris ke kotak masuk langsung lewat tabel (harus lewat impor_transaksi)', r);
+  r := pg_temp.coba(v_p, 'authenticated', format($q$insert into public.transaksi (rumah_tangga_id, kantong_id, jumlah, tanggal, kunci_impor) values (%L, %L, 1000, %L, 'uji-langsung-02')$q$, v_rt_p, v_kk1, v_hari));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'Anggota tidak bisa mengisi sidik jari impor langsung di tabel transaksi', r);
+
+  r := pg_temp.coba(v_p, 'authenticated', $q$with x as (update public.transaksi_masuk set jumlah = 5500, catatan = 'diperbaiki' where kunci_unik = 'uji-masuk-0001' returning 1) select count(*)::text from x$q$);
+  select count(*) into v_n from public.transaksi_masuk where kunci_unik = 'uji-masuk-0001' and jumlah = 5500 and catatan = 'diperbaiki';
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1' and v_n = 1, 'Anggota boleh mengoreksi jumlah dan catatan baris kotak masuk', r || ' / ' || v_n);
+  r := pg_temp.coba(v_p, 'authenticated', $q$with x as (update public.transaksi_masuk set jumlah = 0 where kunci_unik = 'uji-masuk-0001' returning 1) select count(*)::text from x$q$);
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Koreksi jumlah Rp0 ditolak', r);
+  r := pg_temp.coba(v_p, 'authenticated', format($q$with x as (update public.transaksi_masuk set tanggal = %L where kunci_unik = 'uji-masuk-0001' returning 1) select count(*)::text from x$q$, v_hari + 1));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Koreksi tanggal ke masa depan ditolak', r);
+  r := pg_temp.coba(v_p, 'authenticated', $q$with x as (update public.transaksi_masuk set kunci_unik = 'uji-curang-0001' where kunci_unik = 'uji-masuk-0001' returning 1) select count(*)::text from x$q$);
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'Sidik jari baris kotak masuk tidak bisa diubah', r);
+  r := pg_temp.coba(v_p, 'authenticated', format($q$with x as (update public.transaksi_masuk set rumah_tangga_id = %L where kunci_unik = 'uji-masuk-0001' returning 1) select count(*)::text from x$q$, v_rt_b));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'Baris kotak masuk tidak bisa dipindah ke rumah tangga lain', r);
+
+  r := pg_temp.coba(v_s, 'authenticated', $q$with x as (delete from public.transaksi_masuk where kunci_unik = 'uji-masuk-0002' returning 1) select count(*)::text from x$q$);
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Anggota lain (S) boleh membuang baris kotak masuk (bukan transaksi sungguhan)', r);
+
+  -- ---------- Sumber email ----------
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_sumber(v_rt_p, 'DANA', 'no-reply@dana.id'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Anggota menambah sumber email (DANA, no-reply@dana.id)', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_sumber(v_rt_p, 'OVO', 'ovo.id'));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Sumber boleh berupa domain saja (ovo.id)', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_sumber(v_rt_p, 'DANA dua', 'no-reply@dana.id'));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23505:', 'Alamat sumber kembar di satu rumah tangga ditolak', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_sumber(v_rt_p, 'X', 'No-Reply@Dana.id'));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Alamat berhuruf besar ditolak (harus huruf kecil)', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_sumber(v_rt_p, 'X', 'bukan alamat'));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Alamat berisi spasi ditolak', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_sumber(v_rt_p, 'X', 'a@b'));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Alamat tanpa titik domain ditolak', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_sumber(v_rt_p, '   ', 'ok.example.com'));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Nama sumber yang hanya spasi ditolak', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_sumber(v_rt_p, E'a\nb', 'ok.example.com'));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Nama sumber berisi baris baru ditolak', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_sumber(v_rt_p, repeat('n', 41), 'ok.example.com'));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Nama sumber 41 karakter ditolak (maks 40)', r);
+
+  r := pg_temp.coba(v_s, 'authenticated', format($q$select count(*)::text from public.sumber_email where rumah_tangga_id = %L$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:2', 'Anggota lain (S) melihat sumber email rumah tangganya', r);
+  r := pg_temp.coba(v_b, 'authenticated', format($q$select count(*)::text from public.sumber_email where rumah_tangga_id = %L$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Orang luar (B) tidak melihat sumber email rumah tangga P', r);
+  r := pg_temp.coba(v_b, 'authenticated', pg_temp.sql_sumber(v_rt_p, 'Palsu', 'palsu.example.com'));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'Orang luar tidak bisa menambah sumber ke rumah tangga P', r);
+  r := pg_temp.coba(v_b, 'authenticated', format($q$with x as (update public.sumber_email set nama = 'Diubah' where rumah_tangga_id = %L returning 1) select count(*)::text from x$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Orang luar tidak bisa mengubah sumber P (0 baris)', r);
+  r := pg_temp.coba(v_b, 'authenticated', format($q$with x as (delete from public.sumber_email where rumah_tangga_id = %L returning 1) select count(*)::text from x$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Orang luar tidak bisa menghapus sumber P (0 baris)', r);
+  r := pg_temp.coba(null, 'anon', pg_temp.sql_sumber(v_rt_p, 'Anon', 'anon.example.com'));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon ditolak menambah sumber', r);
+  r := pg_temp.coba(v_s, 'authenticated', format($q$with x as (update public.sumber_email set nama = 'DANA baru' where rumah_tangga_id = %L and alamat = 'no-reply@dana.id' returning 1) select count(*)::text from x$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Anggota lain (S) boleh mengubah nama sumber', r);
+  r := pg_temp.coba(v_s, 'authenticated', format($q$with x as (update public.sumber_email set rumah_tangga_id = %L where rumah_tangga_id = %L returning 1) select count(*)::text from x$q$, v_rt_b, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'Sumber tidak bisa dipindah ke rumah tangga lain', r);
+
+  insert into public.sumber_email (rumah_tangga_id, nama, alamat)
+    select v_rt_p, 'Isi ' || g, 'isi' || g || '.example.com' from generate_series(1, 18) g;
+  select count(*) into v_n from public.sumber_email where rumah_tangga_id = v_rt_p;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_sumber(v_rt_p, 'Kelebihan', 'lebih.example.com'));
+  v_lap := v_lap || pg_temp.baris(v_n = 20 and r = 'ERR:P0001:batas_sumber', 'Sumber ke-21 ditolak (batas 20)', v_n || ' / ' || r);
+
+  r := pg_temp.coba(v_s, 'authenticated', format($q$with x as (delete from public.sumber_email where rumah_tangga_id = %L and alamat = 'ovo.id' returning 1) select count(*)::text from x$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Anggota boleh menghapus sumber', r);
+
+  -- ---------- Aturan kata kunci ----------
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_aturan(v_rt_p, 'indomaret', v_kk1));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Anggota menambah aturan "indomaret" -> kantong uji satu', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_aturan(v_rt_p, 'indomaret', v_kk2));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23505:', 'Kata kunci kembar di satu rumah tangga ditolak', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_aturan(v_rt_p, 'Alfamart', v_kk1));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Kata kunci berhuruf besar ditolak (harus huruf kecil)', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_aturan(v_rt_p, 'a', v_kk1));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Kata kunci 1 huruf ditolak (minimal 2)', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_aturan(v_rt_p, ' toko', v_kk1));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Kata kunci berspasi di tepi ditolak', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_aturan(v_rt_p, repeat('k', 41), v_kk1));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23514:', 'Kata kunci 41 karakter ditolak (maks 40)', r);
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_aturan(v_rt_p, 'warung', v_kb2));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23503:', 'Aturan menuju kantong rumah tangga LAIN ditolak (kunci gabungan)', r);
+
+  r := pg_temp.coba(v_s, 'authenticated', format($q$select count(*)::text from public.aturan_kata_kunci where rumah_tangga_id = %L$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Anggota lain (S) melihat aturan rumah tangganya', r);
+  r := pg_temp.coba(v_b, 'authenticated', format($q$select count(*)::text from public.aturan_kata_kunci where rumah_tangga_id = %L$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Orang luar (B) tidak melihat aturan rumah tangga P', r);
+  r := pg_temp.coba(v_b, 'authenticated', pg_temp.sql_aturan(v_rt_p, 'palsu', v_kk1));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'Orang luar tidak bisa menambah aturan ke rumah tangga P', r);
+  r := pg_temp.coba(v_b, 'authenticated', format($q$with x as (delete from public.aturan_kata_kunci where rumah_tangga_id = %L returning 1) select count(*)::text from x$q$, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:0', 'Orang luar tidak bisa menghapus aturan P (0 baris)', r);
+  r := pg_temp.coba(null, 'anon', pg_temp.sql_aturan(v_rt_p, 'anon', v_kk1));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:42501:', 'anon ditolak menambah aturan', r);
+  r := pg_temp.coba(v_s, 'authenticated', format($q$with x as (update public.aturan_kata_kunci set kantong_id = %L where rumah_tangga_id = %L and kata_kunci = 'indomaret' returning 1) select count(*)::text from x$q$, v_kk2, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(r = 'OK:1', 'Anggota lain (S) boleh mengarahkan aturan ke kantong lain di rumah tangganya', r);
+  r := pg_temp.coba(v_s, 'authenticated', format($q$with x as (update public.aturan_kata_kunci set kantong_id = %L where rumah_tangga_id = %L and kata_kunci = 'indomaret' returning 1) select count(*)::text from x$q$, v_kb2, v_rt_p));
+  v_lap := v_lap || pg_temp.baris(left(r, 10) = 'ERR:23503:', 'Aturan tidak bisa dialihkan ke kantong rumah tangga lain', r);
+
+  insert into public.kantong (rumah_tangga_id, nama, limit_bulanan) values (v_rt_p, 'Uji hapus kantong', 1000) returning id into v_kk3;
+  insert into public.aturan_kata_kunci (rumah_tangga_id, kata_kunci, kantong_id) values (v_rt_p, 'ikut-hilang', v_kk3);
+  delete from public.kantong where id = v_kk3;
+  select count(*) into v_n from public.aturan_kata_kunci where rumah_tangga_id = v_rt_p and kata_kunci = 'ikut-hilang';
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Kantong dihapus: aturan yang menuju kantong itu ikut hilang', v_n::text);
+
+  insert into public.aturan_kata_kunci (rumah_tangga_id, kata_kunci, kantong_id)
+    select v_rt_p, 'kata' || lpad(g::text, 4, '0'), v_kk1 from generate_series(1, 99) g;
+  select count(*) into v_n from public.aturan_kata_kunci where rumah_tangga_id = v_rt_p;
+  r := pg_temp.coba(v_p, 'authenticated', pg_temp.sql_aturan(v_rt_p, 'kelebihan', v_kk1));
+  v_lap := v_lap || pg_temp.baris(v_n = 100 and r = 'ERR:P0001:batas_aturan', 'Aturan ke-101 ditolak (batas 100)', v_n || ' / ' || r);
+
+  select count(*) into v_n from public.transaksi where kunci_impor is not null and pribadi;
+  v_lap := v_lap || pg_temp.baris(v_n = 0, 'Tidak ada transaksi hasil impor yang bertanda pribadi (impor selalu bersama)', v_n::text);
 
   -- ---------- Rangkuman ----------
   v_gagal := (length(v_lap) - length(replace(v_lap, '[GAGAL]', ''))) / 7;
